@@ -2,7 +2,6 @@ import TextField from "@/core/components/ui/text-field";
 import ThresholdSlider from "@/core/components/ui/threshold-slider";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -43,6 +42,7 @@ export default function SaveIntervalPicker({
   
   const [customMode, setCustomMode] = useState(false);
   const [customInput, setCustomInput] = useState("");
+  const [customError, setCustomError] = useState("");
   const [editingThreshold, setEditingThreshold] = useState(threshold);
 
   useEffect(() => {
@@ -67,12 +67,10 @@ export default function SaveIntervalPicker({
       seconds < 60 ||
       seconds > 10800
     ) {
-      Alert.alert(
-        "Error",
-        "El intervalo debe estar entre 60 segundos y 3 horas"
-      );
+      setCustomError("El intervalo debe estar entre 60 segundos y 3 horas.");
       return;
     }
+    setCustomError("");
     onSelect(seconds);
     setCustomMode(false);
     onClose();
@@ -121,7 +119,11 @@ export default function SaveIntervalPicker({
                     containerClassName="mb-4"
                     placeholder="Segundos (60-10800)"
                     value={customInput}
-                    onChangeText={setCustomInput}
+                    error={customError || undefined}
+                    onChangeText={(value) => {
+                      setCustomInput(value);
+                      if (customError) setCustomError("");
+                    }}
                     keyboardType="numeric"
                     autoFocus
                   />

@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import QrScanner from "@/core/components/qr-scanner";
 import Button from "@/core/components/ui/button";
+import Card from "@/core/components/ui/card";
 import TextField from "@/core/components/ui/text-field";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -147,7 +148,11 @@ export default function AddAerationScreen() {
               <Text className="text-text font-semibold dark:text-text-dark">
                 Red WiFi
               </Text>
-              <TouchableOpacity onPress={() => setShowScanner(true)}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Escanear código QR de la red WiFi"
+                onPress={() => setShowScanner(true)}
+              >
                 <Text className="text-textSecondary font-semibold dark:text-textSecondary-dark">
                   Escanear QR
                 </Text>
@@ -203,12 +208,12 @@ export default function AddAerationScreen() {
             <Text className="text-textSecondary dark:text-textSecondary-dark text-base mt-3 text-center leading-6">
               Ve a la configuración de WiFi de tu celular y conéctate a:
             </Text>
-            <View className="bg-backgroundElement dark:bg-backgroundElement-dark border border-backgroundSelected rounded-lg px-6 py-4 mt-4 items-center">
+            <Card className="mt-4 items-center rounded-xl px-6 py-4">
               <Text className="text-text dark:text-text-dark font-bold text-lg">Blower_Setup</Text>
               <Text className="text-textSecondary dark:text-textSecondary-dark text-sm mt-1">
                 Contraseña: 12345678
               </Text>
-            </View>
+            </Card>
             <Text className="text-textSecondary dark:text-textSecondary-dark text-sm mt-4 text-center">
               Una vez conectado, regresa a esta pantalla y toca «Enviar
               configuración».

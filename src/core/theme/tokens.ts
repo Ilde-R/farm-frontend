@@ -6,39 +6,57 @@
  * - `core/constants/theme.ts` (imperative consumers via `useTheme()`)
  *
  * Add or change colors here only — both sides stay in sync.
+ *
+ * Design system: "Profundidad Viva"
+ * Primary: Teal-600 (#0D9488) — identidad acuícola, moderna y diferenciada.
+ * Accent:  Amber-500 (#F59E0B) — alertas y umbrales críticos.
  */
 export const colors = {
   light: {
-    text: "#181F3B",
-    background: "#F7F8FA",
+    // --- Tipografía ---
+    text: "#0F172A",              // Slate-900: más neutro y limpio que el azul marino anterior
+    textSecondary: "#64748B",     // Slate-500: mejor contraste en fondo claro
+    textTertiary: "#94A3B8",      // Slate-400
+    textError: "#B91C1C",         // Red-700
+
+    // --- Fondos ---
+    background: "#F8FAFB",        // Blanco levemente cálido: más limpio que el gris frío anterior
     backgroundElement: "#FFFFFF",
-    backgroundSelected: "#E8EBEF",
-    border: "#E2E6EB",
-    textSecondary: "#5B6169",
-    textTertiary: "#9AA1AC",
-    textError: "#B42318",
-    primary: "#208AEF",
+    backgroundSelected: "#F1F5F9", // Slate-100: más definido, mejor separación visual
+
+    // --- Bordes ---
+    border: "#E2E8F0",            // Slate-200: más visible para separar cards
+
+    // --- Marca y estados ---
+    primary: "#0D9488",           // Teal-600: identidad acuícola ✦ cambio principal
     primaryForeground: "#FFFFFF",
-    success: "#059669",
-    info: "#2563EB",
-    warning: "#D97706",
-    danger: "#DC2626",
+    success: "#10B981",           // Emerald-500: más vivo que el anterior
+    info: "#0EA5E9",              // Sky-500
+    warning: "#F59E0B",           // Amber-500: más brillante para alertas de umbral
+    danger: "#EF4444",            // Red-500: más visible en fondos claros
   },
   dark: {
-    text: "#ffffff",
-    background: "#121212",
-    backgroundElement: "#212225",
-    backgroundSelected: "#2E3135",
-    border: "#2E3135",
-    textSecondary: "#B0B4BA",
-    textTertiary: "#7A7F87",
-    textError: "#FF0000",
-    primary: "#208AEF",
-    primaryForeground: "#FFFFFF",
-    success: "#34d399",
-    info: "#60a5fa",
-    warning: "#fcd34d",
-    danger: "#f87171",
+    // --- Tipografía ---
+    text: "#F1F5F9",              // Slate-100: blanco suave, menos agresivo que #fff puro
+    textSecondary: "#94A3B8",     // Slate-400
+    textTertiary: "#64748B",      // Slate-500
+    textError: "#FCA5A5",         // Red-300
+
+    // --- Fondos ---
+    background: "#0C1117",        // Slate casi negro: más profundidad, menos agotador
+    backgroundElement: "#161B22", // GitHub-dark: contraste limpio con el fondo
+    backgroundSelected: "#1E2A37", // Tono azulado sutil, cohesivo con el teal
+
+    // --- Bordes ---
+    border: "#273344",            // Azul-gris oscuro: más definido que el gris neutro anterior
+
+    // --- Marca y estados ---
+    primary: "#2DD4BF",           // Teal-300: luminoso en dark mode, pasa WCAG AA
+    primaryForeground: "#0F172A",
+    success: "#34D399",           // Emerald-400 ✓ se mantiene (ya era correcto)
+    info: "#38BDF8",              // Sky-400
+    warning: "#FCD34D",           // Amber-300 ✓ se mantiene
+    danger: "#F87171",            // Red-400 ✓ se mantiene
   },
 } as const;
 
@@ -47,8 +65,9 @@ export type ThemeColor = keyof typeof colors.light & keyof typeof colors.dark;
 /**
  * Palette of the animated flow lines on the tank map — mode-aware, kept here
  * with the rest of the color source of truth.
+ * Updated to match the new Teal primary palette.
  */
 export const flowColors = {
-  light: { trunk: "#06B6D4", flow: "#0E7490" },
-  dark: { trunk: "#0891B2", flow: "#67E8F9" },
+  light: { trunk: "#0D9488", flow: "#0F766E" }, // Teal-600 / Teal-700
+  dark:  { trunk: "#2DD4BF", flow: "#5EEAD4" }, // Teal-300 / Teal-200
 } as const;

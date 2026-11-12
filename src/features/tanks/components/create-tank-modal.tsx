@@ -2,13 +2,14 @@ import Button from "@/core/components/ui/button";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
+import { getErrorMessage } from "@/core/utils/errors";
 import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
 import { useTank } from "@/features/tanks/contexts/TankContext";
 import { TankStatus } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Picker } from "@react-native-picker/picker";
 import { useEffect, useState } from "react";
-import { Alert, Modal, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Text, TouchableOpacity, View } from "react-native";
 
 type CreateTankModalProps = {
   visible: boolean;
@@ -74,10 +75,10 @@ export default function CreateTankModal({ visible, onClose }: CreateTankModalPro
       ) {
         setErrors({ tankNumber: error.message });
       } else {
-        Alert.alert(
-          "Error",
-          error instanceof Error ? error.message : "No se pudo registrar el tanque",
-        );
+        toast.show({
+          message: getErrorMessage(error, "No se pudo registrar el tanque"),
+          type: "error",
+        });
       }
     } finally {
       setLoading(false);
@@ -97,7 +98,13 @@ export default function CreateTankModal({ visible, onClose }: CreateTankModalPro
             <Text className="text-xl font-bold text-text dark:text-text-dark">
               Registrar tanque
             </Text>
-            <TouchableOpacity onPress={onClose} hitSlop={8} disabled={loading}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar"
+              onPress={onClose}
+              hitSlop={8}
+              disabled={loading}
+            >
               <MaterialCommunityIcons
                 name="close"
                 size={24}

@@ -1,6 +1,10 @@
+import Button from "@/core/components/ui/button";
+import Card from "@/core/components/ui/card";
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
+import Skeleton from "@/core/components/ui/skeleton";
 import StatusPill, { type StatusPillTone } from "@/core/components/ui/status-pill";
+import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { useBatch } from "@/features/batches/contexts/BatchContext";
@@ -8,8 +12,8 @@ import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import { useTank } from "@/features/tanks/contexts/TankContext";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from "react-native";
+import { useCallback, memo, useState } from "react";
+import { Alert, Text, View } from "react-native";
 
 type StatusPresentation = {
   label: string;
@@ -33,53 +37,166 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString("es-MX");
 }
 
+interface BatchRowProps {
+  batch: Batch;
+  harvestingId: string | null;
+  onHarvest: (batch: Batch) => void;
+}
+
+const BatchRow = memo(function BatchRow({
+  batch,
+  harvestingId,
+  onHarvest,
+}: BatchRowProps) {
+  const theme = useTheme();
+  const status = getBatchStatusPresentation(batch.batchesStatus);
+  const isActive = batch.batchesStatus === BatchStatus.ACTIVE;
+
+  return (
+    <Card className="mb-3 p-4">
+      <View className="flex-row items-start justify-between">
+        <View className="flex-1 pr-3">
+          <Text className="text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
+            Lote
+          </Text>
+          <View className="mt-1 flex-row items-center">
+            <MaterialCommunityIcons
+              name="calendar-blank-outline"
+              size={13}
+              color={theme.textTertiary}
+            />
+            <Text className="ml-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+              Sembrado el {formatDate(batch.stockingDate)}
+            </Text>
+          </View>
+        </View>
+
+        <StatusPill label={status.label} tone={status.tone} />
+      </View>
+
+      <View className="mt-4 flex-row rounded-xl bg-background dark:bg-background-dark p-3">
+        <View className="flex-1">
+          <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+            Inicial
+          </Text>
+          <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
+            {batch.initialQuantity}
+          </Text>
+        </View>
+        <View className="mx-3 w-px bg-border dark:bg-border-dark" />
+        <View className="flex-1">
+          <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+            Actual
+          </Text>
+          <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
+            {batch.currentQuantity}
+          </Text>
+        </View>
+      </View>
+
+      {batch.harvestedDate && (
+        <View className="mt-3 flex-row items-center justify-between">
+          <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+            Fecha de cosecha
+          </Text>
+          <Text className="text-xs font-medium text-text dark:text-text-dark">
+            {formatDate(batch.harvestedDate)}
+          </Text>
+        </View>
+      )}
+
+      {isActive && (
+        <Button
+          title="Cosechar"
+          variant="ghost"
+          size="sm"
+          loading={harvestingId === batch.id}
+          disabled={harvestingId !== null}
+          accessibilityLabel={`Cosechar lote del ${formatDate(batch.stockingDate)}`}
+          onPress={() => onHarvest(batch)}
+          className="mt-4 bg-primary/10 dark:bg-primary-dark/10"
+          icon={
+            harvestingId === batch.id ? undefined : (
+              <MaterialCommunityIcons
+                name="basket-check-outline"
+                size={18}
+                color={theme.primary}
+              />
+            )
+          }
+        />
+      )}
+    </Card>
+  );
+});
+
 export default function TankBatchesScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { tanks } = useTank();
   const { batches, isLoading, fetchBatches, harvestBatch } = useBatch();
-  const theme = useTheme();
+  const toast = useToast();
   const tank = tanks.find((item) => item.id === id);
   const [harvestingId, setHarvestingId] = useState<string | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(batches.length > 0);
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const loadBatches = useCallback(() => {
+    return fetchBatches()
+      .catch((error) => {
+        toast.show({
+          message: getErrorMessage(error, "No se pudieron cargar los lotes."),
+          type: "error",
+        });
+      })
+      .finally(() => setHasLoaded(true));
+  }, [fetchBatches, toast]);
 
   useFocusEffect(
     useCallback(() => {
-      void fetchBatches().catch((error) => {
-        Alert.alert(
-          "Error",
-          error instanceof Error
-            ? error.message
-            : "No se pudieron cargar los lotes.",
-        );
-      });
-    }, [fetchBatches]),
+      void loadBatches();
+    }, [loadBatches]),
   );
 
-  function handleHarvest(batch: Batch) {
-    Alert.alert(
-      "Cosechar lote",
-      "¿Confirmas que este lote se cosechó? Esta acción no se puede deshacer.",
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Cosechar",
-          style: "destructive",
-          onPress: async () => {
-            setHarvestingId(batch.id);
-            try {
-              await harvestBatch(batch.id);
-            } catch (error) {
-              Alert.alert(
-                "Error",
-                getErrorMessage(error, "No se pudo cosechar el lote."),
-              );
-            } finally {
-              setHarvestingId(null);
-            }
-          },
-        },
-      ],
-    );
+  async function handleRefresh() {
+    setIsRefreshing(true);
+    try {
+      await loadBatches();
+    } finally {
+      setIsRefreshing(false);
+    }
   }
+
+  const handleHarvest = useCallback(
+    (batch: Batch) => {
+      Alert.alert(
+        "Cosechar lote",
+        "¿Confirmas que este lote se cosechó? Esta acción no se puede deshacer.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Cosechar",
+            style: "destructive",
+            onPress: async () => {
+              setHarvestingId(batch.id);
+              try {
+                await harvestBatch(batch.id);
+                toast.show({ message: "Lote cosechado.", type: "success" });
+              } catch (error) {
+                toast.show({
+                  message: getErrorMessage(error, "No se pudo cosechar el lote."),
+                  type: "error",
+                });
+              } finally {
+                setHarvestingId(null);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [harvestBatch, toast],
+  );
 
   const tankBatches = batches
     .filter((batch) => batch.tankId === id)
@@ -93,22 +210,27 @@ export default function TankBatchesScreen() {
     (batch) => batch.batchesStatus === BatchStatus.ACTIVE,
   ).length;
 
+  const showSkeletons = !hasLoaded;
+
   return (
     <ScreenLayout
       title={`Lotes${tank ? ` · Tanque ${tank.tankNumber}` : ""}`}
       showBackButton
       isScrollable
+      refreshing={isRefreshing}
+      onRefresh={handleRefresh}
     >
       <View className="pb-8">
-        {isLoading && (
-          <ActivityIndicator
-            className="mt-8"
-            size="large"
-            color={theme.primary}
-          />
+        {showSkeletons && (
+          <View className="pt-1">
+            <Skeleton className="mb-3 h-3 w-24 rounded-md" />
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="mb-3 h-44 w-full rounded-2xl" />
+            ))}
+          </View>
         )}
 
-        {!isLoading && tankBatches.length === 0 && (
+        {!showSkeletons && !isLoading && tankBatches.length === 0 && (
           <EmptyState
             icon="clipboard-text-outline"
             title="Sin lotes registrados"
@@ -117,7 +239,7 @@ export default function TankBatchesScreen() {
           />
         )}
 
-        {!isLoading && tankBatches.length > 0 && (
+        {!showSkeletons && tankBatches.length > 0 && (
           <View className="mb-3 flex-row items-center justify-between">
             <Text className="text-xs font-semibold uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
               {tankBatches.length} {tankBatches.length === 1 ? "lote" : "lotes"}
@@ -130,95 +252,15 @@ export default function TankBatchesScreen() {
           </View>
         )}
 
-        {tankBatches.map((batch) => {
-          const status = getBatchStatusPresentation(batch.batchesStatus);
-          const isActive = batch.batchesStatus === BatchStatus.ACTIVE;
-
-          return (
-            <View
+        {!showSkeletons &&
+          tankBatches.map((batch) => (
+            <BatchRow
               key={batch.id}
-              className="mb-3 rounded-2xl border border-border dark:border-border-dark bg-backgroundElement dark:bg-backgroundElement-dark p-4"
-            >
-              <View className="flex-row items-start justify-between">
-                <View className="flex-1 pr-3">
-                  <Text className="text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-                    Lote
-                  </Text>
-                  <View className="mt-1 flex-row items-center">
-                    <MaterialCommunityIcons
-                      name="calendar-blank-outline"
-                      size={13}
-                      color={theme.textTertiary}
-                    />
-                    <Text className="ml-1 text-xs text-textSecondary dark:text-textSecondary-dark">
-                      Sembrado el {formatDate(batch.stockingDate)}
-                    </Text>
-                  </View>
-                </View>
-
-                <StatusPill label={status.label} tone={status.tone} />
-              </View>
-
-              <View className="mt-4 flex-row rounded-xl bg-background dark:bg-background-dark p-3">
-                <View className="flex-1">
-                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
-                    Inicial
-                  </Text>
-                  <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
-                    {batch.initialQuantity}
-                  </Text>
-                </View>
-                <View className="mx-3 w-px bg-border dark:bg-border-dark" />
-                <View className="flex-1">
-                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
-                    Actual
-                  </Text>
-                  <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
-                    {batch.currentQuantity}
-                  </Text>
-                </View>
-              </View>
-
-              {batch.harvestedDate && (
-                <View className="mt-3 flex-row items-center justify-between">
-                  <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                    Fecha de cosecha
-                  </Text>
-                  <Text className="text-xs font-medium text-text dark:text-text-dark">
-                    {formatDate(batch.harvestedDate)}
-                  </Text>
-                </View>
-              )}
-
-              {isActive && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  disabled={harvestingId !== null}
-                  onPress={() => handleHarvest(batch)}
-                  activeOpacity={0.75}
-                  className={`mt-4 flex-row items-center justify-center rounded-lg bg-primary/10 py-2.5 dark:bg-primary-dark/10 ${
-                    harvestingId !== null && harvestingId !== batch.id ? "opacity-60" : ""
-                  }`}
-                >
-                  {harvestingId === batch.id ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <>
-                      <MaterialCommunityIcons
-                        name="basket-check-outline"
-                        size={18}
-                        color={theme.primary}
-                      />
-                      <Text className="ml-2 text-sm font-semibold text-primary dark:text-primary-dark">
-                        Cosechar
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              )}
-            </View>
-          );
-        })}
+              batch={batch}
+              harvestingId={harvestingId}
+              onHarvest={handleHarvest}
+            />
+          ))}
       </View>
     </ScreenLayout>
   );

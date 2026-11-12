@@ -1,9 +1,11 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
-import Card from "@/core/components/ui/card";
 import EmptyState from "@/core/components/ui/empty-state";
+import SectionHeader from "@/core/components/ui/section-header";
 import Skeleton from "@/core/components/ui/skeleton";
 import TextField from "@/core/components/ui/text-field";
+import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
+import { getErrorMessage } from "@/core/utils/errors";
 import { useBatch } from "@/features/batches/contexts/BatchContext";
 import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
 import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card";
@@ -17,21 +19,20 @@ import {
 } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import { useEffect, useCallback, useState, useMemo } from "react";
+import { Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 type TankFilter = TankStatus | "todos";
 
 const TANK_SUMMARY_ITEMS: {
   status: TankFilter;
   label: string;
-  icon: "water" | "water-off" | "wrench-outline" | "format-list-bulleted";
 }[] = [
-  { status: "todos", label: "Todos", icon: "format-list-bulleted" },
-  { status: TankStatus.ACTIVE, label: "Activos", icon: "water" },
-  { status: TankStatus.EMPTY, label: "Vacíos", icon: "water-off" },
-  { status: TankStatus.MAINTENANCE, label: "Mantenimiento", icon: "wrench-outline" },
+  { status: "todos", label: "Todos" },
+  { status: TankStatus.ACTIVE, label: "Activos" },
+  { status: TankStatus.EMPTY, label: "Vacíos" },
+  { status: TankStatus.MAINTENANCE, label: "Mantenimiento" },
 ];
 
 const TANK_SORT_ITEMS: { value: TankSortOption; label: string }[] = [
@@ -43,39 +44,62 @@ const TANK_SORT_ITEMS: { value: TankSortOption; label: string }[] = [
 function TankCardSkeleton({ size }: { size: number }) {
   return (
     <View style={{ width: size }}>
-      <Skeleton className="h-44 rounded-2xl" />
+      <Skeleton
+        className="w-full rounded-2xl"
+        style={{ height: Math.round(size * 0.95) }}
+      />
     </View>
   );
 }
 
 export default function TanksScreen() {
   const theme = useTheme();
+  const toast = useToast();
   const { width } = useWindowDimensions();
   const tankCardSize = getTankCardSize(width);
   const router = useRouter();
 
   const { tanks, isLoading, error: tanksError, fetchTanks } = useTank();
   const { batches, fetchBatches } = useBatch();
+  const [hasLoaded, setHasLoaded] = useState(tanks.length > 0);
+  const [hasBatchesLoaded, setHasBatchesLoaded] = useState(batches.length > 0);
 
   useEffect(() => {
-    fetchTanks();
+    let active = true;
+    void fetchTanks().finally(() => {
+      if (active) setHasLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [fetchTanks]);
 
   useEffect(() => {
-    void fetchBatches().catch((error) => {
-      Alert.alert(
-        "Error",
-        error instanceof Error ? error.message : "No se pudieron cargar los lotes.",
-      );
-    });
-  }, [fetchBatches]);
+    let active = true;
+    void fetchBatches()
+      .catch((error) => {
+        toast.show({
+          message: getErrorMessage(error, "No se pudieron cargar los lotes."),
+          type: "error",
+        });
+      })
+      .finally(() => {
+        if (active) setHasBatchesLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchBatches, toast]);
 
-  const activeBatchByTankId = getActiveBatchByTankId(batches);
+  const activeBatchByTankId = useMemo(() => getActiveBatchByTankId(batches), [batches]);
 
   const [tankFilter, setTankFilter] = useState<TankFilter>("todos");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<TankSortOption>("numero");
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const showSkeletons =
+    !(hasLoaded && hasBatchesLoaded) || (isLoading && tanks.length === 0);
 
   const kpis = computeTankKpis(tanks, activeBatchByTankId);
 
@@ -92,19 +116,27 @@ export default function TanksScreen() {
     tankFilter === "todos" ? groupTanksByStatus(sortedTanks) : [];
 
   const noSearchResults =
-    !isLoading && tanks.length > 0 && normalizedSearch.length > 0 && searchFiltered.length === 0;
+    !showSkeletons &&
+    !isLoading &&
+    tanks.length > 0 &&
+    normalizedSearch.length > 0 &&
+    searchFiltered.length === 0;
   const noFilterResults =
-    !isLoading && tanks.length > 0 && !noSearchResults && statusFiltered.length === 0;
+    !showSkeletons &&
+    !isLoading &&
+    tanks.length > 0 &&
+    !noSearchResults &&
+    statusFiltered.length === 0;
 
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
       await Promise.all([fetchTanks(), fetchBatches()]);
     } catch (error) {
-      Alert.alert(
-        "Error",
-        error instanceof Error ? error.message : "No se pudieron actualizar los datos.",
-      );
+      toast.show({
+        message: getErrorMessage(error, "No se pudieron actualizar los datos."),
+        type: "error",
+      });
     } finally {
       setIsRefreshing(false);
     }
@@ -116,29 +148,38 @@ export default function TanksScreen() {
     setSortBy(TANK_SORT_ITEMS[nextIndex].value);
   }
 
+  const openTank = useCallback(
+    (tankId: string) => {
+      router.push({
+        pathname: "/tanks/[id]/edit",
+        params: { id: tankId },
+      });
+    },
+    [router],
+  );
+
   function renderGrid(list: Tank[]) {
     return (
-      <View className="flex-row flex-wrap justify-between gap-y-5">
-        {list.map((tank, index) => (
-          <Animated.View
-            key={tank.id}
-            entering={FadeInDown.delay(Math.min(index, 8) * 50).duration(320)}
-          >
-            <TankCard
-              size={tankCardSize}
-              tankNumber={tank.tankNumber}
-              tankStatus={tank.tankStatus}
-              currentQuantity={activeBatchByTankId.get(tank.id)?.currentQuantity}
-              stockingDate={activeBatchByTankId.get(tank.id)?.stockingDate}
-              onPress={() =>
-                router.push({
-                  pathname: "/tanks/[id]/edit",
-                  params: { id: tank.id },
-                })
-              }
-            />
-          </Animated.View>
-        ))}
+      <View className="flex-row flex-wrap justify-between gap-y-3">
+        {list.map((tank) => {
+          const batch = activeBatchByTankId.get(tank.id);
+          return (
+            <Animated.View
+              key={tank.id}
+              entering={FadeIn.duration(160)}
+            >
+              <TankCard
+                size={tankCardSize}
+                tankNumber={tank.tankNumber}
+                tankStatus={tank.tankStatus}
+                currentQuantity={batch?.currentQuantity}
+                initialQuantity={batch?.initialQuantity}
+                stockingDate={batch?.stockingDate}
+                onPress={() => openTank(tank.id)}
+              />
+            </Animated.View>
+          );
+        })}
       </View>
     );
   }
@@ -151,75 +192,79 @@ export default function TanksScreen() {
         refreshing={isRefreshing}
         onRefresh={handleRefresh}
       >
-        <View className="pt-2">
+        <View className="pt-1">
+          {/* ── Micro KPIs compactos y sobrios (aprovechan el ancho sin sobrecargar) ── */}
           {tanks.length > 0 && (
-            <Card className="mb-4 items-center py-6">
-              <Text className="text-xs font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-                Total de organismos
-              </Text>
-              <Text className="mt-2 text-5xl font-extrabold tracking-tight text-text dark:text-text-dark">
-                {kpis.organisms.toLocaleString("es-MX")}
-              </Text>
-              <Text className="mt-1 text-sm text-textSecondary dark:text-textSecondary-dark">
-                en {kpis.total} {kpis.total === 1 ? "tanque" : "tanques"}
-              </Text>
-
-              <View className="mt-5 w-full flex-row border-t border-border pt-4 dark:border-border-dark">
-                {[
-                  { label: "Activos", value: kpis.active, color: theme.success },
-                  { label: "Vacíos", value: kpis.empty, color: theme.textSecondary },
-                  { label: "Mantenim.", value: kpis.maintenance, color: theme.warning },
-                ].map((stat, index) => (
-                  <View
-                    key={stat.label}
-                    className={`flex-1 items-center ${index > 0 ? "border-l border-border dark:border-border-dark" : ""}`}
-                  >
-                    <Text
-                      className="text-xl font-bold"
-                      style={{ color: stat.color }}
-                    >
-                      {stat.value}
-                    </Text>
-                    <Text className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                      {stat.label}
-                    </Text>
-                  </View>
-                ))}
+            <View className="mb-4 flex-row gap-2">
+              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+                  Población
+                </Text>
+                <Text className="mt-0.5 text-base font-bold tracking-tight text-text dark:text-text-dark">
+                  {kpis.organisms.toLocaleString("es-MX")}
+                </Text>
               </View>
-            </Card>
+
+              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+                  Activos
+                </Text>
+                <Text className="mt-0.5 text-base font-bold tracking-tight text-success">
+                  {kpis.active} <Text className="text-xs font-normal text-textSecondary dark:text-textSecondary-dark">/ {kpis.total}</Text>
+                </Text>
+              </View>
+
+              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+                  Libres
+                </Text>
+                <Text className="mt-0.5 text-base font-bold tracking-tight text-textSecondary dark:text-textSecondary-dark">
+                  {kpis.empty}
+                </Text>
+              </View>
+            </View>
           )}
 
+          {/* ── Búsqueda y Orden ── */}
           {tanks.length > 0 && (
-            <View className="mb-4 flex-row items-center gap-2">
+            <View className="mb-3 flex-row items-center gap-2">
               <View className="flex-1">
                 <TextField
-                  placeholder="Buscar por número"
+                  placeholder="Buscar tanque..."
                   value={search}
                   onChangeText={setSearch}
                   keyboardType="number-pad"
                 />
               </View>
+
+              {search.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSearch("")}
+                  hitSlop={8}
+                  className="h-11 w-11 items-center justify-center rounded-xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark"
+                >
+                  <MaterialCommunityIcons name="close" size={16} color={theme.textSecondary} />
+                </TouchableOpacity>
+              )}
+
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Cambiar orden"
                 onPress={cycleSort}
-                className="h-12 flex-row items-center gap-1.5 rounded-lg border border-backgroundSelected px-3 dark:border-backgroundSelected-dark"
+                className="h-11 flex-row items-center gap-1.5 rounded-xl border border-border bg-backgroundElement px-3 dark:border-border-dark dark:bg-backgroundElement-dark"
               >
-                <MaterialCommunityIcons
-                  name="sort"
-                  size={18}
-                  color={theme.textSecondary}
-                />
-                <Text className="text-xs font-semibold text-text dark:text-text-dark">
+                <MaterialCommunityIcons name="sort" size={16} color={theme.textSecondary} />
+                <Text className="text-xs font-medium text-text dark:text-text-dark">
                   {TANK_SORT_ITEMS.find((item) => item.value === sortBy)?.label}
                 </Text>
               </TouchableOpacity>
             </View>
           )}
 
+          {/* ── Filtros horizontales sobrios ── */}
           {tanks.length > 0 && (
-            <View className="mb-5 flex-row flex-wrap gap-2">
-              {TANK_SUMMARY_ITEMS.map(({ status, label, icon }) => {
+            <View className="mb-4 flex-row flex-wrap gap-1.5">
+              {TANK_SUMMARY_ITEMS.map(({ status, label }) => {
                 const count =
                   status === "todos"
                     ? tanks.length
@@ -231,30 +276,27 @@ export default function TanksScreen() {
                     key={status}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
-                    className={`flex-row items-center gap-1.5 rounded-full border px-3 py-2 ${
+                    className={`flex-row items-center gap-1.5 rounded-lg px-3 py-1.5 ${
                       isSelected
-                        ? "border-primary bg-primary/10"
-                        : "border-backgroundSelected dark:border-backgroundSelected-dark"
+                        ? "bg-text/10 dark:bg-white/10"
+                        : "bg-transparent"
                     }`}
                     onPress={() => setTankFilter(status)}
                   >
-                    <MaterialCommunityIcons
-                      name={icon}
-                      size={15}
-                      color={isSelected ? theme.primary : theme.textSecondary}
-                    />
                     <Text
-                      className={`text-xs font-semibold ${
+                      className={`text-xs ${
                         isSelected
-                          ? "text-primary"
-                          : "text-textSecondary dark:text-textSecondary-dark"
+                          ? "font-semibold text-text dark:text-text-dark"
+                          : "font-normal text-textSecondary dark:text-textSecondary-dark"
                       }`}
                     >
                       {label}
                     </Text>
                     <Text
-                      className={`text-xs font-bold ${
-                        isSelected ? "text-primary" : "text-text dark:text-text-dark"
+                      className={`text-xs ${
+                        isSelected
+                          ? "font-semibold text-text dark:text-text-dark"
+                          : "text-textTertiary dark:text-textTertiary-dark"
                       }`}
                     >
                       {count}
@@ -265,15 +307,23 @@ export default function TanksScreen() {
             </View>
           )}
 
-          {(isLoading || (tanks.length === 0 && !tanksError)) && (
-            <View className="flex-row flex-wrap justify-between gap-y-5">
-              {[0, 1, 2, 3].map((key) => (
-                <TankCardSkeleton key={key} size={tankCardSize} />
+          {/* ── Estados de carga y vacío ── */}
+          {showSkeletons && (
+            <View>
+              {[0, 1].map((section) => (
+                <View key={section} className="mb-3">
+                  <Skeleton className="mb-2 mt-1 h-4 w-24 rounded-md" />
+                  <View className="flex-row flex-wrap justify-between gap-y-3">
+                    {[0, 1].map((key) => (
+                      <TankCardSkeleton key={key} size={tankCardSize} />
+                    ))}
+                  </View>
+                </View>
               ))}
             </View>
           )}
 
-          {!isLoading && tanksError && tanks.length === 0 && (
+          {!showSkeletons && !isLoading && tanksError && tanks.length === 0 && (
             <EmptyState
               icon="wifi-off"
               title="No se pudieron cargar los tanques"
@@ -283,7 +333,7 @@ export default function TanksScreen() {
             />
           )}
 
-          {!isLoading && !tanksError && tanks.length === 0 && (
+          {!showSkeletons && !isLoading && !tanksError && tanks.length === 0 && (
             <EmptyState
               icon="water-off"
               title="No hay tanques registrados"
@@ -304,22 +354,26 @@ export default function TanksScreen() {
             <EmptyState
               icon="water-off"
               title="No hay tanques en este estado"
+              actionLabel="Ver todos"
+              onAction={() => setTankFilter("todos")}
             />
           )}
 
-          {!isLoading &&
+          {/* ── Grid minimalista ── */}
+          {!showSkeletons &&
             sortedTanks.length > 0 &&
             (tankFilter === "todos" ? (
               sections.map((section) => (
-                <View key={section.status}>
-                  <Text className="mb-3 mt-4 text-base font-semibold text-text dark:text-text-dark">
-                    {section.label} ({section.tanks.length})
-                  </Text>
+                <View key={section.status} className="mb-3">
+                  <SectionHeader
+                    title={`${section.label} (${section.tanks.length})`}
+                    className="mb-2 mt-1"
+                  />
                   {renderGrid(section.tanks)}
                 </View>
               ))
             ) : (
-              <View className="pt-4">{renderGrid(sortedTanks)}</View>
+              <View>{renderGrid(sortedTanks)}</View>
             ))}
 
           <View className="h-24" />

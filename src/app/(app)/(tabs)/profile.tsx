@@ -70,7 +70,10 @@ export default function ProfileScreen() {
       setMode("view");
       toast.show({ message: "Perfil actualizado.", type: "success" });
     } catch (error) {
-      Alert.alert("Error", getErrorMessage(error, "No se pudo actualizar el perfil."));
+      toast.show({
+        message: getErrorMessage(error, "No se pudo actualizar el perfil."),
+        type: "error",
+      });
     } finally {
       setLoading(false);
     }

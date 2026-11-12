@@ -31,7 +31,7 @@ export default function Skeleton({ className, style }: SkeletonProps) {
 
   return (
     <Animated.View
-      style={animatedStyle}
+      style={[animatedStyle, style]}
       className={cn(
         "rounded-lg bg-backgroundSelected dark:bg-backgroundSelected-dark",
         className,

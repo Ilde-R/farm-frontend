@@ -70,6 +70,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           entering={FadeInDown.springify().damping(18)}
           exiting={FadeOutDown.duration(200)}
           pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
           className="absolute left-4 right-4 flex-row items-center gap-3 rounded-2xl border border-border bg-backgroundElement px-4 py-3 shadow-lg dark:bg-backgroundElement-dark"
           style={{ bottom: insets.bottom + 90 }}
         >

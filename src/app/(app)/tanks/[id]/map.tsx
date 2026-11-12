@@ -1,6 +1,8 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Card from "@/core/components/ui/card";
 import EmptyState from "@/core/components/ui/empty-state";
+import Skeleton from "@/core/components/ui/skeleton";
+import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -17,11 +19,9 @@ import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
 import { TankStatus, type TankPosition } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Pressable,
   Text,
   useWindowDimensions,
@@ -49,20 +49,23 @@ export default function MapDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { width } = useWindowDimensions();
   const theme = useTheme();
+  const toast = useToast();
+  const router = useRouter();
   const tankCardSize = getTankCardSize(width);
   const { tanks, fetchTanks } = useTank();
   const { batches, fetchBatches } = useBatch();
-  const { tankMovements, isLoading, fetchTankMovements } = useTankMovement();
+  const { tankMovements, fetchTankMovements } = useTankMovement();
   const [tankPositions, setTankPositions] = useState<Record<number, TankPosition>>({});
   const [flowDirection, setFlowDirection] = useState<FlowDirection | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const flowOffset = useSharedValue(0);
 
   const currentTank = tanks.find((tank) => tank.id === id);
 
   const loadData = useCallback(() => {
     setLoadError(null);
-    setTankPositions({});
     return Promise.all([
       fetchTanks(),
       fetchBatches(),
@@ -74,13 +77,17 @@ export default function MapDetailScreen() {
     useCallback(() => {
       let isActive = true;
 
-      void loadData().catch((error) => {
-        if (isActive) {
-          setLoadError(
-            getErrorMessage(error, "No se pudieron cargar los datos del mapa."),
-          );
-        }
-      });
+      void loadData()
+        .catch((error) => {
+          if (isActive) {
+            setLoadError(
+              getErrorMessage(error, "No se pudieron cargar los datos del mapa."),
+            );
+          }
+        })
+        .finally(() => {
+          if (isActive) setHasLoaded(true);
+        });
 
       return () => {
         isActive = false;
@@ -90,17 +97,37 @@ export default function MapDetailScreen() {
 
   function handleRetry() {
     void loadData().catch((error) => {
-      Alert.alert(
-        "Error",
-        getErrorMessage(error, "No se pudieron cargar los datos del mapa."),
-      );
+      const message = getErrorMessage(error, "No se pudieron cargar los datos del mapa.");
+      setLoadError(message);
+      toast.show({
+        message,
+        type: "error",
+      });
     });
   }
 
-  useFrameCallback(({ timeSincePreviousFrame }) => {
+  async function handleRefresh() {
+    setIsRefreshing(true);
+    try {
+      await loadData();
+    } catch (error) {
+      toast.show({
+        message: getErrorMessage(error, "No se pudieron cargar los datos del mapa."),
+        type: "error",
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
+
+  const flowFrame = useFrameCallback(({ timeSincePreviousFrame }) => {
     const elapsedMilliseconds = timeSincePreviousFrame ?? 0;
     flowOffset.value = (flowOffset.value + elapsedMilliseconds * 0.009) % 20;
-  });
+  }, false);
+
+  useEffect(() => {
+    flowFrame.setActive(flowDirection !== null);
+  }, [flowDirection, flowFrame]);
 
   const animatedFlowProps = useAnimatedProps(() => ({
     strokeDashoffset: flowDirection === "ingreso"
@@ -196,7 +223,8 @@ export default function MapDetailScreen() {
   const currentQuantity = currentTank
     ? activeBatchByTankId.get(currentTank.id)?.currentQuantity
     : undefined;
-  const hasNoTanks = !isLoading && !loadError && tanks.length === 0;
+  const showSkeletons = !hasLoaded;
+  const hasNoTanks = !showSkeletons && !loadError && tanks.length === 0;
 
   const setTankPosition =
     (tankNumber: number) =>
@@ -212,6 +240,8 @@ export default function MapDetailScreen() {
       title="Mapa de traslados"
       showBackButton
       isScrollable
+      refreshing={isRefreshing}
+      onRefresh={handleRefresh}
     >
       <View className="pb-10 pt-2">
         {hasNoTanks && (
@@ -222,117 +252,160 @@ export default function MapDetailScreen() {
           />
         )}
 
-        {currentTank && (
-          <Card className="mb-4 items-center">
-            <View className="h-12 w-12 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-              <MaterialCommunityIcons name="water" size={24} color={theme.primary} />
+        {!showSkeletons && currentTank && (
+          <View className="mb-3 flex-row items-center gap-2.5 rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+            <View className="h-9 w-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10">
+              <MaterialCommunityIcons name="water" size={18} color={theme.primary} />
             </View>
-            <Text className="mt-2 text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-              Tanque actual
-            </Text>
-            <View className="mt-0.5 flex-row items-baseline justify-center">
-              <Text className="text-xl font-bold text-text dark:text-text-dark">
-                Tanque {currentTank.tankNumber}
-              </Text>
-              <Text className="ml-2 text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
-                {TANK_STATUS_LABELS[currentTank.tankStatus as TankStatus] ??
-                  String(currentTank.tankStatus)}
+
+            <View className="flex-1">
+              <View className="flex-row items-baseline gap-1.5">
+                <Text className="text-sm font-bold text-text dark:text-text-dark">
+                  Tanque {currentTank.tankNumber}
+                </Text>
+                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                  {TANK_STATUS_LABELS[currentTank.tankStatus as TankStatus] ??
+                    String(currentTank.tankStatus)}
+                </Text>
+              </View>
+              <Text
+                numberOfLines={1}
+                className="text-[11px] text-textSecondary dark:text-textSecondary-dark"
+              >
+                {currentQuantity !== undefined
+                  ? `${formatQuantity(currentQuantity)} organismos`
+                  : "Sin lote activo"}
+                {currentDaysInCulture !== null
+                  ? ` · ${currentDaysInCulture} ${currentDaysInCulture === 1 ? "día" : "días"} de cultivo`
+                  : ""}
               </Text>
             </View>
-            <Text className="mt-0.5 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
-              {currentQuantity !== undefined
-                ? `${formatQuantity(currentQuantity)} piezas`
-                : "Sin lote activo"}
-              {currentDaysInCulture !== null
-                ? ` · ${currentDaysInCulture} ${currentDaysInCulture === 1 ? "día" : "días"} de cultivo`
-                : ""}
-            </Text>
-          </Card>
+
+            <View className="rounded-full bg-primary/10 px-2 py-0.5 dark:bg-primary-dark/10">
+              <Text className="text-[10px] font-semibold text-primary dark:text-primary-dark">
+                Actual
+              </Text>
+            </View>
+          </View>
         )}
 
-        <View className="mb-4">
-          <View className="mb-2 flex-row items-center justify-center gap-3">
-            <Text className="text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-              Ver traslados
-            </Text>
-            {flowDirection && (
-              <Pressable accessibilityRole="button" onPress={() => setFlowDirection(null)}>
-                <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
-                  Limpiar
-                </Text>
-              </Pressable>
-            )}
-          </View>
-
-          <View className="flex-row gap-2">
-            {(["ingreso", "salida"] as const).map((direction) => {
-              const isSelected = flowDirection === direction;
-              const isEnabled = direction === "ingreso" ? hasIngreso : hasSalida;
-              const count =
-                direction === "ingreso" ? incomingGroups.length : outgoingGroups.length;
-              const icon = direction === "ingreso" ? "arrow-down-left" : "arrow-up-right";
-              const label = direction === "ingreso" ? "Ingreso" : "Salida";
-
-              return (
+        {!showSkeletons && (
+          <View className="mb-3">
+            <View className="mb-1.5 flex-row items-center justify-between">
+              <Text className="text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
+                Ver traslados
+              </Text>
+              {flowDirection && (
                 <Pressable
-                  key={direction}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected, disabled: !isEnabled }}
-                  disabled={!isEnabled}
-                  className={cn(
-                    "flex-1 flex-row items-center justify-center gap-2 rounded-xl border px-4 py-3",
-                    isSelected
-                      ? "border-primary bg-primary"
-                      : "border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark",
-                    !isEnabled && "opacity-40",
-                  )}
-                  onPress={() => setFlowDirection(isSelected ? null : direction)}
+                  accessibilityLabel="Limpiar filtro de traslados"
+                  hitSlop={8}
+                  onPress={() => setFlowDirection(null)}
                 >
-                  <MaterialCommunityIcons
-                    name={icon}
-                    size={18}
-                    color={isSelected ? theme.primaryForeground : theme.textSecondary}
-                  />
-                  <Text
-                    className={cn(
-                      "text-sm font-semibold",
-                      isSelected
-                        ? "text-primaryForeground"
-                        : "text-textSecondary dark:text-textSecondary-dark",
-                    )}
-                  >
-                    {label}
+                  <Text className="text-[11px] font-semibold text-primary dark:text-primary-dark">
+                    Limpiar
                   </Text>
-                  {count > 0 && (
-                    <View
+                </Pressable>
+              )}
+            </View>
+
+            <View className="flex-row gap-2">
+              {(["ingreso", "salida"] as const).map((direction) => {
+                const isSelected = flowDirection === direction;
+                const isEnabled = direction === "ingreso" ? hasIngreso : hasSalida;
+                const count =
+                  direction === "ingreso" ? incomingGroups.length : outgoingGroups.length;
+                const icon = direction === "ingreso" ? "arrow-down-left" : "arrow-up-right";
+                const label = direction === "ingreso" ? "Ingreso" : "Salida";
+
+                return (
+                  <Pressable
+                    key={direction}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected, disabled: !isEnabled }}
+                    disabled={!isEnabled}
+                    className={cn(
+                      "flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-3 py-2",
+                      isSelected
+                        ? "border-primary bg-primary"
+                        : "border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark",
+                      !isEnabled && "opacity-40",
+                    )}
+                    onPress={() => setFlowDirection(isSelected ? null : direction)}
+                  >
+                    <MaterialCommunityIcons
+                      name={icon}
+                      size={15}
+                      color={isSelected ? theme.primaryForeground : theme.textSecondary}
+                    />
+                    <Text
                       className={cn(
-                        "rounded-full px-1.5 py-0.5",
-                        isSelected ? "bg-primaryForeground/25" : "bg-textTertiary/15",
+                        "text-xs font-semibold",
+                        isSelected
+                          ? "text-primaryForeground"
+                          : "text-textSecondary dark:text-textSecondary-dark",
                       )}
                     >
-                      <Text
+                      {label}
+                    </Text>
+                    {count > 0 && (
+                      <View
                         className={cn(
-                          "text-[10px] font-bold",
-                          isSelected
-                            ? "text-primaryForeground"
-                            : "text-textSecondary dark:text-textSecondary-dark",
+                          "rounded-full px-1.5 py-0.5",
+                          isSelected ? "bg-primaryForeground/25" : "bg-textTertiary/15",
                         )}
                       >
-                        {count}
-                      </Text>
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
+                        <Text
+                          className={cn(
+                            "text-[10px] font-bold",
+                            isSelected
+                              ? "text-primaryForeground"
+                              : "text-textSecondary dark:text-textSecondary-dark",
+                          )}
+                        >
+                          {count}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
-
-        {isLoading && (
-          <ActivityIndicator className="mb-5" size="large" color={theme.primary} />
         )}
 
-        {loadError && (
+        {showSkeletons && (
+          <View>
+            <View className="mb-3 flex-row items-center gap-2.5 rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+              <Skeleton className="h-9 w-9 rounded-lg" />
+              <View className="flex-1">
+                <Skeleton className="h-4 w-28 rounded-md" />
+                <Skeleton className="mt-1 h-3 w-44 rounded-md" />
+              </View>
+              <Skeleton className="h-4 w-12 rounded-full" />
+            </View>
+
+            <View className="mb-3">
+              <Skeleton className="mb-1.5 h-3 w-24 rounded-md" />
+              <View className="flex-row gap-2">
+                <Skeleton className="h-9 flex-1 rounded-xl" />
+                <Skeleton className="h-9 flex-1 rounded-xl" />
+              </View>
+            </View>
+
+            <View className="flex-row flex-wrap justify-between gap-y-11">
+              {[0, 1, 2, 3].map((key) => (
+                <Skeleton
+                  key={key}
+                  className="rounded-full"
+                  style={{ width: tankCardSize, height: tankCardSize }}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        {!showSkeletons && loadError && (
           <View className="mb-5 flex-row items-center justify-center">
             <Text className="text-center text-danger dark:text-danger-dark">
               {loadError}
@@ -345,85 +418,40 @@ export default function MapDetailScreen() {
           </View>
         )}
 
-        {!isLoading && !loadError && !hasAnyMovement && (
-          <EmptyState
-            icon="swap-horizontal"
-            title="Sin traslados registrados"
-            description="Este tanque todavía no tiene transferencias ni movimientos."
-            className="py-8"
-          />
-        )}
-
-        {!isLoading && !loadError && hasAnyMovement && !flowDirection && (
-          <View className="mb-4 flex-row items-center justify-center rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
+        {!hasNoTanks && !showSkeletons && !loadError && !hasAnyMovement && (
+          <View className="mb-3 flex-row items-center rounded-xl border border-border bg-backgroundElement px-3 py-2 dark:border-border-dark dark:bg-backgroundElement-dark">
             <MaterialCommunityIcons
-              name="gesture-tap"
-              size={16}
+              name="information-outline"
+              size={14}
               color={theme.textTertiary}
             />
-            <Text className="ml-2 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
-              Selecciona <Text className="font-semibold">Ingreso</Text> o{" "}
-              <Text className="font-semibold">Salida</Text> para trazar el flujo.
+            <Text className="ml-2 flex-1 text-[11px] text-textSecondary dark:text-textSecondary-dark">
+              Este tanque todavía no tiene traslados registrados.
             </Text>
           </View>
         )}
 
-        {!isLoading && !loadError && flowDirection && !hasDirectionData && (
-          <Text className="mb-5 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
+        {!showSkeletons && !loadError && hasAnyMovement && !flowDirection && (
+          <View className="mb-3 flex-row items-center justify-center">
+            <MaterialCommunityIcons
+              name="gesture-tap"
+              size={13}
+              color={theme.textTertiary}
+            />
+            <Text className="ml-1.5 text-center text-[11px] text-textSecondary dark:text-textSecondary-dark">
+              Toca <Text className="font-semibold">Ingreso</Text> o{" "}
+              <Text className="font-semibold">Salida</Text> para ver el flujo.
+            </Text>
+          </View>
+        )}
+
+        {!showSkeletons && !loadError && flowDirection && !hasDirectionData && (
+          <Text className="mb-3 text-center text-[11px] text-textSecondary dark:text-textSecondary-dark">
             {`No hay transferencias de ${isIngreso ? "entrada" : "salida"} para este tanque.`}
           </Text>
         )}
 
-        {!isLoading && !loadError && flowDirection && hasDirectionData && (
-          <Card className="mb-4 items-center">
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-primary/10 dark:bg-primary-dark/10">
-              <MaterialCommunityIcons
-                name={isIngreso ? "arrow-down-left" : "arrow-up-right"}
-                size={22}
-                color={theme.primary}
-              />
-            </View>
-            <Text className="mt-2 text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-              {isIngreso ? "Total ingresado" : "Total transferido"}
-            </Text>
-            <View className="mt-0.5 flex-row items-baseline justify-center">
-              <Text className="text-2xl font-extrabold tracking-tight text-text dark:text-text-dark">
-                {formatQuantity(selectedTotal)}
-              </Text>
-              <Text className="ml-1.5 text-sm font-medium text-textSecondary dark:text-textSecondary-dark">
-                piezas
-              </Text>
-            </View>
-            <Text className="mt-0.5 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
-              {selectedTankCount} {selectedTankCount === 1 ? "tanque" : "tanques"}
-            </Text>
-
-            {flowDirection === "salida" && otherMovements.length > 0 && (
-              <View className="mt-4 w-full border-t border-border pt-3 dark:border-border-dark">
-                <Text className="mb-2 text-center text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-                  Otros movimientos
-                </Text>
-                <View className="flex-row flex-wrap justify-center gap-2">
-                  {otherMovements.map((group) => (
-                    <View
-                      key={group.movementType}
-                      className="flex-row items-center rounded-full bg-backgroundSelected px-3 py-1.5 dark:bg-backgroundSelected-dark"
-                    >
-                      <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
-                        {OTHER_MOVEMENT_LABELS[group.movementType] ?? group.movementType}
-                      </Text>
-                      <Text className="ml-1.5 text-xs font-bold text-text dark:text-text-dark">
-                        {formatQuantity(group.quantity)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-          </Card>
-        )}
-
-        {visibleConnections.length > 0 && (
+        {!showSkeletons && visibleConnections.length > 0 && (
           <View className="mb-4 flex-row items-center justify-center gap-2">
             <View className="flex-row items-center gap-1.5">
               <View className="h-1 w-4 rounded-full bg-primary" />
@@ -438,7 +466,7 @@ export default function MapDetailScreen() {
           </View>
         )}
 
-        {tanks.length > 0 && (
+        {!showSkeletons && tanks.length > 0 && (
           <View className="relative">
             <TankFlowOverlay
               tankPositions={tankPositions}
@@ -449,7 +477,7 @@ export default function MapDetailScreen() {
               animatedLowerSpineFlowProps={animatedLowerSpineFlowProps}
             />
 
-            <View className="flex-row flex-wrap justify-between gap-y-12">
+            <View className="flex-row flex-wrap justify-between gap-y-11">
               {tanks.map((tank) => {
                 const isConnected =
                   !flowDirection ||
@@ -473,10 +501,19 @@ export default function MapDetailScreen() {
                       tankNumber={tank.tankNumber}
                       tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
                       currentQuantity={activeBatchByTankId.get(tank.id)?.currentQuantity}
+                      onPress={
+                        isSelectedTank
+                          ? undefined
+                          : () =>
+                              router.push({
+                                pathname: "/tanks/[id]/map",
+                                params: { id: tank.id },
+                              })
+                      }
                     />
                     {flowDirection && quantity !== undefined && (
                       <Text className="absolute -bottom-6 w-full text-center text-[11px] font-semibold text-primary dark:text-primary-dark">
-                        {formatQuantity(quantity)} pzs
+                        {formatQuantity(quantity)} org.
                       </Text>
                     )}
                   </View>
@@ -484,6 +521,55 @@ export default function MapDetailScreen() {
               })}
             </View>
           </View>
+        )}
+
+        {!showSkeletons && !loadError && flowDirection && hasDirectionData && (
+          <Card className="mb-4 mt-1 p-3">
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2.5">
+                <View className="h-8 w-8 items-center justify-center rounded-full bg-primary/10 dark:bg-primary-dark/10">
+                  <MaterialCommunityIcons
+                    name={isIngreso ? "arrow-down-left" : "arrow-up-right"}
+                    size={17}
+                    color={theme.primary}
+                  />
+                </View>
+                <View>
+                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
+                    {isIngreso ? "Total ingresado" : "Total transferido"}
+                  </Text>
+                  <Text className="text-base font-bold tracking-tight text-text dark:text-text-dark">
+                    {formatQuantity(selectedTotal)}{" "}
+                    <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                      organismos
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+
+              <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                {selectedTankCount} {selectedTankCount === 1 ? "tanque" : "tanques"}
+              </Text>
+            </View>
+
+            {flowDirection === "salida" && otherMovements.length > 0 && (
+              <View className="mt-2.5 flex-row flex-wrap gap-1.5 border-t border-border pt-2.5 dark:border-border-dark">
+                {otherMovements.map((group) => (
+                  <View
+                    key={group.movementType}
+                    className="flex-row items-center rounded-full bg-backgroundSelected px-2 py-0.5 dark:bg-backgroundSelected-dark"
+                  >
+                    <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                      {OTHER_MOVEMENT_LABELS[group.movementType] ?? group.movementType}
+                    </Text>
+                    <Text className="ml-1 text-[11px] font-bold text-text dark:text-text-dark">
+                      {formatQuantity(group.quantity)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
         )}
       </View>
     </ScreenLayout>

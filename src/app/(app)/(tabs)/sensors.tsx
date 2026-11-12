@@ -14,8 +14,8 @@ import type {
 } from "@/features/aeration/types/aeration";
 import { useSession } from "@/features/auth/contexts/AuthContext";
 import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
-import { Alert, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { View } from "react-native";
 
 interface BlowerDisplay {
   blowerId: string;
@@ -47,7 +47,18 @@ export default function SensorsScreen() {
     }, [refreshDevices]),
   );
 
-  const blowers: BlowerDisplay[] = (() => {
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  async function handleRefresh() {
+    setIsRefreshing(true);
+    try {
+      await refreshDevices();
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
+
+  const blowers: BlowerDisplay[] = useMemo(() => {
     const deviceList = Array.isArray(devices) ? devices : [];
     const seen = new Set<string>();
     return deviceList
@@ -72,39 +83,56 @@ export default function SensorsScreen() {
           saveIntervalSeconds: d.blowerConfig.saveIntervalSeconds,
         };
       });
-  })();
+  }, [devices, latestReadings, thresholds]);
 
-  async function handleDelete(blowerId: string) {
-    if (!token) return;
-    try {
-      await deleteAerationDeviceService(blowerId);
-      await refreshDevices();
-      toast.show({ message: "Dispositivo eliminado.", type: "success" });
-    } catch (error) {
-      Alert.alert("Error", getErrorMessage(error, "No se pudo eliminar el dispositivo."));
-    }
-  }
+  const handleSaveConfig = useCallback(
+    async (blowerId: string, updates: UpdateAerationPayload) => {
+      if (!token) return;
 
-  async function handleSaveConfig(
-    blowerId: string,
-    updates: UpdateAerationPayload
-  ) {
-    if (!token) return;
+      try {
+        const savedConfig = await updateAerationConfigService(blowerId, updates);
+        applyDeviceConfig(blowerId, savedConfig);
+      } catch (error) {
+        toast.show({
+          message: getErrorMessage(error, "No se pudo guardar la configuración."),
+          type: "error",
+        });
+      }
+    },
+    [token, applyDeviceConfig, toast],
+  );
 
-    try {
-      const savedConfig = await updateAerationConfigService(blowerId, updates);
-      applyDeviceConfig(blowerId, savedConfig);
-    } catch (error) {
-      Alert.alert("Error", getErrorMessage(error, "No se pudo guardar la configuración."));
-    }
-  }
+  const handleSetThreshold = useCallback(
+    async (blowerId: string, currentThreshold: number) => {
+      await handleSaveConfig(blowerId, { currentThreshold });
+    },
+    [handleSaveConfig],
+  );
 
-  async function handleSetThreshold(blowerId: string, currentThreshold: number) {
-    await handleSaveConfig(blowerId, { currentThreshold });
-  }
+  const handleDelete = useCallback(
+    async (blowerId: string) => {
+      if (!token) return;
+      try {
+        await deleteAerationDeviceService(blowerId);
+        await refreshDevices();
+        toast.show({ message: "Dispositivo eliminado.", type: "success" });
+      } catch (error) {
+        toast.show({
+          message: getErrorMessage(error, "No se pudo eliminar el dispositivo."),
+          type: "error",
+        });
+      }
+    },
+    [token, refreshDevices, toast],
+  );
 
   return (
-    <ScreenLayout title="Sensores" isScrollable={true}>
+    <ScreenLayout
+      title="Sensores"
+      isScrollable={true}
+      refreshing={isRefreshing}
+      onRefresh={handleRefresh}
+    >
       {devicesLoading ? (
         <View className="gap-4 pt-2">
           <Skeleton className="h-56 rounded-2xl" />

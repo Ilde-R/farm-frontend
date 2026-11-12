@@ -65,7 +65,7 @@ export interface CreateTankMovementTransferPayload {
     destinationTankId: string;
     quantity: number;
     movementDate: string;
-
+    notes?: string;
 }
 
 export interface CreateTankMovementOutflowPayload {

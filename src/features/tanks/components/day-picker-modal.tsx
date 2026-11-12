@@ -54,8 +54,8 @@ export default function DayPickerModal({
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-            <View className="flex-1 justify-center bg-black/50 px-5">
-                <View className="rounded-2xl border border-border dark:border-border-dark bg-backgroundElement dark:bg-backgroundElement-dark p-5">
+            <View className="flex-1 justify-center bg-black/50 px-6">
+                <View className="rounded-2xl border border-border dark:border-border-dark bg-backgroundElement dark:bg-backgroundElement-dark p-6">
                     <Text className="mb-1 text-xl font-bold text-text dark:text-text-dark">
                         Historial por fecha
                     </Text>
