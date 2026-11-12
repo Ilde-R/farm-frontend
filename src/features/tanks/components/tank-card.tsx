@@ -80,7 +80,7 @@ export default memo(function TankCard({
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={onPress}
-        accessibilityRole="button"
+        accessibilityRole={onPress ? "button" : "image"}
         accessibilityLabel={`Tanque ${tankNumber}, ${displayStatus}`}
         style={{
           width: cardSize,
@@ -186,6 +186,8 @@ export default memo(function TankCard({
     <TouchableOpacity
       activeOpacity={0.75}
       onPress={onPress}
+      accessibilityRole={onPress ? "button" : "image"}
+      accessibilityLabel={`Tanque ${tankNumber}, ${displayStatus}`}
       style={{
         width: cardSize,
         borderColor: highlighted ? theme.primary : theme.border,

@@ -116,11 +116,11 @@ export default function AddAerationScreen() {
     switch (step) {
       case "form":
         return (
-          <View className="flex-1 px-2 pt-4">
+          <View className="flex-1 pt-1">
 
             <TextField
               label="ID del blower"
-              containerClassName="mb-4"
+              containerClassName="mb-3"
               placeholder="Ej: blwr_abc123"
               value={blowerId}
               error={fieldErrors.blowerId}
@@ -133,7 +133,7 @@ export default function AddAerationScreen() {
 
             <TextField
               label="Nombre del blower"
-              containerClassName="mb-4"
+              containerClassName="mb-3"
               placeholder="Ej: Ventilador 1"
               value={blowerName}
               error={fieldErrors.blowerName}
@@ -144,8 +144,8 @@ export default function AddAerationScreen() {
               autoCapitalize="words"
             />
 
-            <View className="flex-row items-center justify-between mb-1">
-              <Text className="text-text font-semibold dark:text-text-dark">
+            <View className="mb-1 flex-row items-center justify-between">
+              <Text className="font-semibold text-text dark:text-text-dark">
                 Red WiFi
               </Text>
               <TouchableOpacity
@@ -153,13 +153,13 @@ export default function AddAerationScreen() {
                 accessibilityLabel="Escanear código QR de la red WiFi"
                 onPress={() => setShowScanner(true)}
               >
-                <Text className="text-textSecondary font-semibold dark:text-textSecondary-dark">
+                <Text className="font-semibold text-textSecondary dark:text-textSecondary-dark">
                   Escanear QR
                 </Text>
               </TouchableOpacity>
             </View>
             <TextField
-              containerClassName="mb-4"
+              containerClassName="mb-3"
               placeholder="Nombre de tu red WiFi"
               value={ssid}
               error={fieldErrors.ssid}
@@ -172,7 +172,7 @@ export default function AddAerationScreen() {
 
             <TextField
               label="Contraseña WiFi"
-              containerClassName="mb-6"
+              containerClassName="mb-4"
               placeholder="Contraseña de tu red"
               value={password}
               error={fieldErrors.password}
@@ -184,15 +184,15 @@ export default function AddAerationScreen() {
               autoCapitalize="none"
             />
 
-            <Button title="Configurar" onPress={handleProvision} size="lg" />
+            <Button title="Configurar" onPress={handleProvision} />
           </View>
         );
 
       case "provisioning":
         return (
           <View className="flex-1 items-center justify-center px-2">
-            <ActivityIndicator size="large" color={theme.text} />
-            <Text className="mt-4 text-center text-base text-textSecondary dark:text-textSecondary-dark">
+            <ActivityIndicator size="small" color={theme.text} />
+            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
               Conectando con el servidor...
             </Text>
           </View>
@@ -200,28 +200,28 @@ export default function AddAerationScreen() {
 
       case "instructions":
         return (
-          <View className="flex-1 px-2 items-center pt-4">
-            <MaterialCommunityIcons name="wifi" size={64} color={theme.text} />
-            <Text className="text-text dark:text-text-dark text-lg font-bold mt-6 text-center">
+          <View className="flex-1 items-center pt-2">
+            <MaterialCommunityIcons name="wifi" size={48} color={theme.text} />
+            <Text className="mt-4 text-center text-base font-bold text-text dark:text-text-dark">
               Conéctate a la red del dispositivo
             </Text>
-            <Text className="text-textSecondary dark:text-textSecondary-dark text-base mt-3 text-center leading-6">
+            <Text className="mt-2 text-center text-sm leading-5 text-textSecondary dark:text-textSecondary-dark">
               Ve a la configuración de WiFi de tu celular y conéctate a:
             </Text>
-            <Card className="mt-4 items-center rounded-xl px-6 py-4">
-              <Text className="text-text dark:text-text-dark font-bold text-lg">Blower_Setup</Text>
-              <Text className="text-textSecondary dark:text-textSecondary-dark text-sm mt-1">
+            <Card className="mt-3 items-center rounded-xl px-4 py-3">
+              <Text className="text-base font-bold text-text dark:text-text-dark">Blower_Setup</Text>
+              <Text className="mt-1 text-sm text-textSecondary dark:text-textSecondary-dark">
                 Contraseña: 12345678
               </Text>
             </Card>
-            <Text className="text-textSecondary dark:text-textSecondary-dark text-sm mt-4 text-center">
+            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
               Una vez conectado, regresa a esta pantalla y toca «Enviar
               configuración».
             </Text>
             <Button
               title="Enviar configuración"
               onPress={handleSendConfig}
-              size="lg"
+              className="mt-5"
             />
           </View>
         );
@@ -229,8 +229,8 @@ export default function AddAerationScreen() {
       case "sending":
         return (
           <View className="flex-1 items-center justify-center px-2">
-            <ActivityIndicator size="large" color={theme.text} />
-            <Text className="text-textSecondary dark:text-textSecondary-dark mt-4 text-base text-center">
+            <ActivityIndicator size="small" color={theme.text} />
+            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
               Configurando el dispositivo...
             </Text>
           </View>
@@ -238,42 +238,42 @@ export default function AddAerationScreen() {
 
       case "done":
         return (
-          <View className="flex-1 px-2 items-center pt-4">
+          <View className="flex-1 items-center pt-2">
             <MaterialCommunityIcons
               name="check-circle"
-              size={64}
+              size={48}
               color={theme.success}
             />
-            <Text className="text-text dark:text-text-dark text-lg font-bold mt-6 text-center">
+            <Text className="mt-4 text-center text-base font-bold text-text dark:text-text-dark">
               ¡Dispositivo configurado!
             </Text>
-            <Text className="text-textSecondary dark:text-textSecondary-dark text-base mt-3 text-center leading-6">
+            <Text className="mt-2 text-center text-sm leading-5 text-textSecondary dark:text-textSecondary-dark">
               Reconéctate a tu red WiFi normal. El blower se conectará automáticamente al backend.
             </Text>
             <Button
               title="Finalizar"
               variant="secondary"
               onPress={handleReset}
-              className="mt-8"
+              className="mt-6"
             />
           </View>
         );
 
       case "error":
         return (
-          <View className="flex-1 px-2 items-center pt-4">
+          <View className="flex-1 items-center pt-2">
             <MaterialCommunityIcons
               name="alert-circle"
-              size={64}
+              size={48}
               color={theme.textSecondary}
             />
-            <Text className="text-textSecondary dark:text-textSecondary-dark text-base mt-4 text-center">
+            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
               {errorMsg}
             </Text>
             <Button
               title="Reintentar"
               onPress={handleRetry}
-              className="mt-8"
+              className="mt-6"
             />
             <Button
               title="Cancelar"

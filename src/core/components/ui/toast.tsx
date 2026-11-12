@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Text, View } from "react-native";
-import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
+import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type ToastType = "success" | "error" | "info";
@@ -68,12 +68,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <Animated.View
           key={toast.id}
           entering={FadeInDown.springify().damping(18)}
-          exiting={FadeOutDown.duration(200)}
+          exiting={FadeOutUp.duration(200)}
           pointerEvents="none"
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
           className="absolute left-4 right-4 flex-row items-center gap-3 rounded-2xl border border-border bg-backgroundElement px-4 py-3 shadow-lg dark:bg-backgroundElement-dark"
-          style={{ bottom: insets.bottom + 90 }}
+          style={{ top: insets.top + 12 }}
         >
           <MaterialCommunityIcons name={TYPE_ICONS[type]} size={22} color={iconColor} />
           <Text className="flex-1 text-sm font-medium text-text dark:text-text-dark">

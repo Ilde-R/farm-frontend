@@ -7,9 +7,20 @@ import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { logger } from "@/core/utils/logger";
 import { useBatch } from "@/features/batches/contexts/BatchContext";
-import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
+import {
+  getActiveBatchByTankId,
+  getDefaultTankBatch,
+  getTankBatches,
+} from "@/features/batches/utils/batch.utils";
+import BatchScopePicker from "@/features/tank-movements/components/batch-scope-picker";
 import { useTankMovement } from "@/features/tank-movements/contexts/TankMovementContext";
 import { MovementType, type TankMovement } from "@/features/tank-movements/types/tank-movement";
+import {
+  getBatchLabel,
+  getLatestMovementDate,
+  getMovementBatchForTank,
+  getMovementBatchIdForTank,
+} from "@/features/tank-movements/utils/movement-batch";
 import DayPickerModal from "@/features/tanks/components/day-picker-modal";
 import MovementForm from "@/features/tanks/components/movement-form";
 import { TANK_STATUS_CONFIG } from "@/features/tanks/constants/tank.constants";
@@ -68,16 +79,14 @@ export default function EditTankScreen() {
     });
   }, [fetchTankMovements, id, toast]);
 
-  const tankBatches = batches
-    .filter((batch) => batch.tankId === currentTank?.id)
-    .sort(
-      (first, second) =>
-        new Date(second.stockingDate).getTime() -
-        new Date(first.stockingDate).getTime(),
-    );
-  const activeTankBatch = currentTank
-    ? getActiveBatchByTankId(batches).get(currentTank.id)
-    : undefined;
+  const tankBatches = getTankBatches(batches, currentTank?.id ?? id);
+  const activeTankBatch = useMemo(
+    () =>
+      currentTank
+        ? getActiveBatchByTankId(batches).get(currentTank.id)
+        : undefined,
+    [batches, currentTank],
+  );
   const tankBatch = activeTankBatch ?? tankBatches[0];
   const stockingDate = tankBatch
     ? new Date(tankBatch.stockingDate).toLocaleDateString("es-MX", {
@@ -118,6 +127,17 @@ export default function EditTankScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [chosenBatch, setChosenBatch] = useState<{
+    tankId: string;
+    batchId: string | null;
+  } | null>(null);
+  const [showBatchPicker, setShowBatchPicker] = useState(false);
+
+  const defaultBatch = useMemo(() => getDefaultTankBatch(batches, id), [batches, id]);
+  const selectedBatchId =
+    chosenBatch && chosenBatch.tankId === id
+      ? chosenBatch.batchId
+      : defaultBatch?.id ?? null;
 
   const statusConfig = TANK_STATUS_CONFIG[status] || { form: "daily", label: "Activo" };
 
@@ -133,9 +153,17 @@ export default function EditTankScreen() {
     for (const movement of group.movements) movementsById.set(movement.id, movement);
   }
 
+  const allMovements = [...movementsById.values()];
+  const scopeMovements = selectedBatchId
+    ? allMovements.filter(
+        (movement) =>
+          getMovementBatchIdForTank(movement, id) === selectedBatchId,
+      )
+    : allMovements;
+
   const movementDates = [
     ...new Map(
-      [...movementsById.values()].map((movement) => {
+      scopeMovements.map((movement) => {
         const date = new Date(movement.movementDate);
         return [date.toDateString(), date] as const;
       }),
@@ -149,6 +177,28 @@ export default function EditTankScreen() {
 
   const hasPickedDate = useRef(false);
 
+  const selectedBatch = selectedBatchId
+    ? tankBatches.find((batch) => batch.id === selectedBatchId) ?? null
+    : null;
+
+  function handleBatchSelect(batchId: string | null) {
+    if (!id) return;
+
+    setChosenBatch({ tankId: id, batchId });
+    setShowBatchPicker(false);
+    hasPickedDate.current = false;
+
+    const scopedMovements = batchId
+      ? [...movementsById.values()].filter(
+          (movement) =>
+            getMovementBatchIdForTank(movement, id) === batchId,
+        )
+      : [...movementsById.values()];
+    const latest = getLatestMovementDate(scopedMovements);
+
+    if (latest) setSelectedDate(latest);
+  }
+
   useEffect(() => {
     if (hasPickedDate.current || latestMovementTime === 0) return;
     setSelectedDate((current) =>
@@ -156,7 +206,7 @@ export default function EditTankScreen() {
     );
   }, [latestMovementTime]);
 
-  const selectedDateMovements = [...movementsById.values()]
+  const selectedDateMovements = scopeMovements
     .filter((movement) => {
       const movementDate = new Date(movement.movementDate);
       return (
@@ -665,6 +715,32 @@ export default function EditTankScreen() {
               </TouchableOpacity>
             </View>
 
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar lote del historial"
+              onPress={() => setShowBatchPicker(true)}
+              className="mb-1.5 flex-row items-center justify-between rounded-md border border-border bg-backgroundElement px-2 py-1 dark:border-border-dark dark:bg-backgroundElement-dark"
+            >
+              <View className="flex-1 flex-row items-center gap-1.5">
+                <MaterialCommunityIcons
+                  name="layers-outline"
+                  size={13}
+                  color={theme.primary}
+                />
+                <Text
+                  numberOfLines={1}
+                  className="flex-1 text-[11px] font-semibold text-text dark:text-text-dark"
+                >
+                  {selectedBatch ? getBatchLabel(selectedBatch) : "Histórico completo"}
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name="chevron-down"
+                size={13}
+                color={theme.textSecondary}
+              />
+            </TouchableOpacity>
+
             <View className="rounded-xl border border-border bg-backgroundElement px-3 py-1 dark:border-border-dark dark:bg-backgroundElement-dark">
               {isMovementLoading ? (
                 <ActivityIndicator className="py-4" size="small" color={theme.primary} />
@@ -675,8 +751,10 @@ export default function EditTankScreen() {
                     size={22}
                     color={theme.textTertiary}
                   />
-                  <Text className="mt-1 text-[11px] text-textSecondary dark:text-textSecondary-dark text-center font-medium">
-                    Sin movimientos este día.
+                  <Text className="mt-1 text-center text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                    {selectedBatchId
+                      ? "Sin movimientos para este lote."
+                      : "Sin movimientos este día."}
                   </Text>
                   <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark text-center">
                     Toca la fecha para ver otros días.
@@ -728,7 +806,13 @@ export default function EditTankScreen() {
                         </View>
 
                         <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
-                          {getMovementDescription(movement)} ·{" "}
+                          {getMovementDescription(movement)}
+                          {selectedBatchId === null
+                            ? ` · ${getBatchLabel(
+                                getMovementBatchForTank(movement, id),
+                              )}`
+                            : ""}
+                          {" · "}
                           {new Date(movement.movementDate).toLocaleTimeString("es-MX", {
                             hour: "2-digit",
                             minute: "2-digit",
@@ -761,6 +845,15 @@ export default function EditTankScreen() {
           </View>
         </View>
       </ScreenLayout>
+
+      <BatchScopePicker
+        visible={showBatchPicker}
+        batches={tankBatches}
+        selectedBatchId={selectedBatchId}
+        activeBatchId={activeTankBatch?.id ?? null}
+        onSelect={handleBatchSelect}
+        onClose={() => setShowBatchPicker(false)}
+      />
 
       <DayPickerModal
         visible={showDatePicker}

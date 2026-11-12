@@ -27,6 +27,51 @@ interface BlowerDisplay {
   saveIntervalSeconds?: number;
 }
 
+function BlowerCardSkeleton() {
+  return (
+    <View className="mb-4 w-full overflow-hidden rounded-2xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark">
+      <View className="flex-row items-center justify-between border-b border-border px-4 py-3 dark:border-border-dark">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+          <Skeleton className="h-2.5 w-2.5 rounded-full" />
+          <Skeleton className="h-3.5 w-28 rounded-md" />
+        </View>
+        <View className="ml-3 flex-row items-center gap-3">
+          <Skeleton className="h-6 w-16 rounded-full" />
+          <Skeleton className="h-5 w-5 rounded-md" />
+          <Skeleton className="h-5 w-5 rounded-md" />
+        </View>
+      </View>
+
+      <View className="px-4 pb-3 pt-4">
+        <View className="flex-row items-end gap-3">
+          <View className="shrink-0">
+            <Skeleton className="h-2.5 w-20 rounded-md" />
+            <Skeleton className="mt-1.5 h-12 w-24 rounded-lg" />
+            <Skeleton className="mt-1 h-2.5 w-6 rounded-md" />
+          </View>
+
+          <View className="min-w-0 flex-1">
+            <Skeleton className="mb-1.5 h-2.5 w-20 rounded-md" />
+            <Skeleton className="h-[72px] w-full rounded-lg" />
+          </View>
+        </View>
+
+        <View className="mt-3 flex-row gap-2 border-t border-border pt-3 dark:border-border-dark">
+          {[0, 1, 2].map((index) => (
+            <View
+              key={index}
+              className="flex-1 rounded-xl bg-backgroundSelected px-3 py-2 dark:bg-backgroundSelected-dark"
+            >
+              <Skeleton className="h-2.5 w-12 rounded-md" />
+              <Skeleton className="mt-1.5 h-4 w-14 rounded-md" />
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function SensorsScreen() {
   const toast = useToast();
   const { token } = useSession();
@@ -41,10 +86,18 @@ export default function SensorsScreen() {
     applyDeviceConfig,
   } = useSocket();
 
+  const [hasLoaded, setHasLoaded] = useState(false);
+
+  const loadDevices = useCallback(() => {
+    return refreshDevices().finally(() => setHasLoaded(true));
+  }, [refreshDevices]);
+
   useFocusEffect(
     useCallback(() => {
-      refreshDevices();
-    }, [refreshDevices]),
+      void loadDevices().catch(() => {
+        // The error is exposed through `devicesError` by the context.
+      });
+    }, [loadDevices]),
   );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -126,6 +179,8 @@ export default function SensorsScreen() {
     [token, refreshDevices, toast],
   );
 
+  const showSkeleton = !hasLoaded || (devicesLoading && blowers.length === 0);
+
   return (
     <ScreenLayout
       title="Sensores"
@@ -133,10 +188,10 @@ export default function SensorsScreen() {
       refreshing={isRefreshing}
       onRefresh={handleRefresh}
     >
-      {devicesLoading ? (
-        <View className="gap-4 pt-2">
-          <Skeleton className="h-56 rounded-2xl" />
-          <Skeleton className="h-56 rounded-2xl" />
+      {showSkeleton ? (
+        <View className="pt-2">
+          <BlowerCardSkeleton />
+          <BlowerCardSkeleton />
         </View>
       ) : blowers.length === 0 && devicesError ? (
         <EmptyState

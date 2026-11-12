@@ -1,6 +1,6 @@
 import { logger } from "@/core/utils/logger";
 import { useSession } from "@/features/auth/contexts/AuthContext";
-import { createContext, PropsWithChildren, useCallback, useContext, useState } from "react";
+import { createContext, PropsWithChildren, useCallback, useContext, useRef, useState } from "react";
 import { createTankMovementOutflowsService, createTankMovementTransferService, getTankMovementService } from "../services/tank-movement.service";
 import {
     CreateTankMovementOutflowPayload,
@@ -34,6 +34,8 @@ export function TankMovementProvider({children}: PropsWithChildren) {
 
     const [tankMovements, setTankMovements] = useState<TankMovementsData | null>(null);
     const [isLoading, setIsLoading] = useState(false)
+    // Monotonic id so a slow response for a previous tank can't overwrite the latest one.
+    const latestRequestRef = useRef(0);
 
     const fetchTankMovements = useCallback(async (
         tankId: string,
@@ -42,15 +44,22 @@ export function TankMovementProvider({children}: PropsWithChildren) {
         if (!token) throw new Error("No autenticado");
         if (!tankId) throw new Error("Se requiere el ID del tanque para consultar sus movimientos.");
 
+        const requestId = latestRequestRef.current + 1;
+        latestRequestRef.current = requestId;
+
         try {
             setIsLoading(true);
             const response = await getTankMovementService(tankId, filters);
-            setTankMovements(response.data);
+            if (latestRequestRef.current === requestId) {
+                setTankMovements(response.data);
+            }
         } catch (error) {
             logger.error('Error al obtener los movimientos del tanque', error);
             throw error;
         } finally {
-            setIsLoading(false);
+            if (latestRequestRef.current === requestId) {
+                setIsLoading(false);
+            }
         }
     }, [token]);
 
@@ -68,6 +77,7 @@ export function TankMovementProvider({children}: PropsWithChildren) {
                 setIsLoading(true);
                 try {
                     await createTankMovementTransferService(data);
+                    latestRequestRef.current += 1;
                     setTankMovements(null);
                 } catch (error) {
                     logger.error('Error al crear el movimiento de transferencia', error)
@@ -82,6 +92,7 @@ export function TankMovementProvider({children}: PropsWithChildren) {
                 setIsLoading(true);
                 try {
                     await createTankMovementOutflowsService(data);
+                    latestRequestRef.current += 1;
                     setTankMovements(null);
                 } catch (error) {
                     logger.error('Error al crear el movimiento', error)

@@ -1,15 +1,26 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
-import Card from "@/core/components/ui/card";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { getErrorMessage } from "@/core/utils/errors";
+import { formatQuantity } from "@/core/utils/format";
 import { useBatch } from "@/features/batches/contexts/BatchContext";
-import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
+import { getActiveBatchByTankId, getDefaultTankBatch, getTankBatches } from "@/features/batches/utils/batch.utils";
+import { BatchStatus } from "@/features/batches/types/batch";
+import BatchScopePicker from "@/features/tank-movements/components/batch-scope-picker";
+import {
+  getBatchLabel,
+  getMovementBatchIdForTank,
+} from "@/features/tank-movements/utils/movement-batch";
 import { useTankMovement } from "@/features/tank-movements/contexts/TankMovementContext";
-import { MovementType } from "@/features/tank-movements/types/tank-movement";
+import {
+  MovementType,
+  type OtherTankMovementGroup,
+  type TankMovement,
+  type TankMovementGroup,
+} from "@/features/tank-movements/types/tank-movement";
 import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card";
 import TankFlowOverlay, {
   type TankConnection,
@@ -19,17 +30,18 @@ import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
 import { TankStatus, type TankPosition } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Pressable,
   Text,
+  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
 import {
-  useAnimatedProps,
   useFrameCallback,
+  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 
@@ -41,28 +53,97 @@ const OTHER_MOVEMENT_LABELS: Record<string, string> = {
   [MovementType.TRANSFER]: "Transferencias",
 };
 
-function formatQuantity(value: number) {
-  return value.toLocaleString("es-MX");
-}
-
 export default function MapDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { width } = useWindowDimensions();
   const theme = useTheme();
   const toast = useToast();
-  const router = useRouter();
   const tankCardSize = getTankCardSize(width);
   const { tanks, fetchTanks } = useTank();
   const { batches, fetchBatches } = useBatch();
-  const { tankMovements, fetchTankMovements } = useTankMovement();
+  const { tankMovements: storedTankMovements, fetchTankMovements } =
+    useTankMovement();
   const [tankPositions, setTankPositions] = useState<Record<number, TankPosition>>({});
   const [flowDirection, setFlowDirection] = useState<FlowDirection | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const flowOffset = useSharedValue(0);
+  const flowProgress = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
 
   const currentTank = tanks.find((tank) => tank.id === id);
+
+  const [chosenBatch, setChosenBatch] = useState<{
+    tankId: string;
+    batchId: string | null;
+  } | null>(null);
+  const [showBatchPicker, setShowBatchPicker] = useState(false);
+
+  const defaultBatch = useMemo(() => getDefaultTankBatch(batches, id), [batches, id]);
+  const selectedBatchId =
+    chosenBatch && chosenBatch.tankId === id
+      ? chosenBatch.batchId
+      : defaultBatch?.id ?? null;
+
+  const tankBatches = useMemo(() => getTankBatches(batches, id), [batches, id]);
+  const activeTankBatch = useMemo(
+    () =>
+      currentTank
+        ? getActiveBatchByTankId(batches).get(currentTank.id)
+        : undefined,
+    [batches, currentTank],
+  );
+  const selectedBatch = selectedBatchId
+    ? tankBatches.find((batch) => batch.id === selectedBatchId) ?? null
+    : null;
+
+  // The movements context is global: ignore data that belongs to another tank
+  // so the map never draws stale lines while the new request resolves.
+  const tankMovements =
+    storedTankMovements && storedTankMovements.tank.id === id
+      ? storedTankMovements
+      : null;
+
+  const scopedGroups = useMemo(() => {
+    if (!tankMovements) {
+      return {
+        incoming: [] as TankMovementGroup[],
+        outgoing: [] as TankMovementGroup[],
+        other: [] as OtherTankMovementGroup[],
+      };
+    }
+
+    function scope<T extends { quantity: number; movements: TankMovement[] }>(
+      group: T,
+    ): T {
+      if (!selectedBatchId) return group;
+
+      const movements = group.movements.filter(
+        (movement) =>
+          getMovementBatchIdForTank(movement, id) === selectedBatchId,
+      );
+
+      return {
+        ...group,
+        movements,
+        quantity: movements.reduce(
+          (total, movement) => total + movement.quantity,
+          0,
+        ),
+      } as T;
+    }
+
+    const scopeList = <T extends { quantity: number; movements: TankMovement[] }>(
+      groups: T[] | undefined,
+    ) =>
+      (groups ?? []).map(scope).filter((group) => group.movements.length > 0);
+
+    return {
+      incoming: scopeList(tankMovements.incoming.fromTanks),
+      outgoing: scopeList(tankMovements.outgoing.toTanks),
+      other: scopeList(tankMovements.outgoing.otherMovements),
+    };
+  }, [tankMovements, selectedBatchId, id]);
 
   const loadData = useCallback(() => {
     setLoadError(null);
@@ -122,83 +203,61 @@ export default function MapDetailScreen() {
 
   const flowFrame = useFrameCallback(({ timeSincePreviousFrame }) => {
     const elapsedMilliseconds = timeSincePreviousFrame ?? 0;
-    flowOffset.value = (flowOffset.value + elapsedMilliseconds * 0.009) % 20;
+    flowProgress.value = (flowProgress.value + elapsedMilliseconds / 2400) % 1;
   }, false);
 
   useEffect(() => {
-    flowFrame.setActive(flowDirection !== null);
-  }, [flowDirection, flowFrame]);
+    flowFrame.setActive(flowDirection !== null && !reducedMotion);
+  }, [flowDirection, flowFrame, reducedMotion]);
 
-  const animatedFlowProps = useAnimatedProps(() => ({
-    strokeDashoffset: flowDirection === "ingreso"
-      ? flowOffset.value
-      : -flowOffset.value,
-  }));
-  const animatedTrunkFlowProps = useAnimatedProps(() => ({
-    strokeDashoffset: flowDirection === "ingreso"
-      ? flowOffset.value
-      : -flowOffset.value,
-  }));
+  const incomingGroups = scopedGroups.incoming;
+  const outgoingGroups = scopedGroups.outgoing;
+  const otherMovements = scopedGroups.other;
 
+  const currentTankNumber = tankMovements?.tank.tankNumber ?? null;
   const allConnections: TankConnection[] = [
-    ...(tankMovements?.incoming.fromTanks.map((group) => ({
-        fromId: group.tankNumber,
-        toId: tankMovements.tank.tankNumber,
-        direction: "ingreso" as const,
-      })) ?? []),
-    ...(tankMovements?.outgoing.toTanks.map((group) => ({
-        fromId: tankMovements.tank.tankNumber,
-        toId: group.tankNumber,
-        direction: "salida" as const,
-      })) ?? []),
+    ...incomingGroups.map((group) => ({
+      fromId: group.tankNumber,
+      toId: currentTankNumber ?? 0,
+      direction: "ingreso" as const,
+    })),
+    ...outgoingGroups.map((group) => ({
+      fromId: currentTankNumber ?? 0,
+      toId: group.tankNumber,
+      direction: "salida" as const,
+    })),
   ];
 
   const visibleConnections = flowDirection
     ? allConnections.filter((connection) => connection.direction === flowDirection)
     : [];
-  const animatedUpperSpineFlowProps = useAnimatedProps(() => ({
-    strokeDashoffset: flowDirection === "ingreso"
-      ? -flowOffset.value
-      : flowOffset.value,
-  }));
-  const animatedLowerSpineFlowProps = useAnimatedProps(() => ({
-    strokeDashoffset: flowDirection === "ingreso"
-      ? flowOffset.value
-      : -flowOffset.value,
-  }));
   const visibleTankIds = new Set(
     visibleConnections.flatMap(({ fromId, toId }) => [fromId, toId]),
   );
   const quantityByTank = new Map<number, number>();
-  if (flowDirection === "ingreso" && tankMovements) {
-    if (tankMovements.incoming.fromTanks.length > 0) {
+  if (flowDirection === "ingreso") {
+    if (incomingGroups.length > 0 && currentTankNumber != null) {
       quantityByTank.set(
-        tankMovements.tank.tankNumber,
-        tankMovements.incoming.totalQuantity,
+        currentTankNumber,
+        incomingGroups.reduce((total, group) => total + group.quantity, 0),
       );
     }
-    for (const group of tankMovements.incoming.fromTanks) {
+    for (const group of incomingGroups) {
       quantityByTank.set(group.tankNumber, group.quantity);
     }
-  } else if (flowDirection === "salida" && tankMovements) {
-    if (tankMovements.outgoing.toTanks.length > 0) {
+  } else if (flowDirection === "salida") {
+    if (outgoingGroups.length > 0 && currentTankNumber != null) {
       quantityByTank.set(
-        tankMovements.tank.tankNumber,
-        tankMovements.outgoing.toTanks.reduce(
-          (total, group) => total + group.quantity,
-          0,
-        ),
+        currentTankNumber,
+        outgoingGroups.reduce((total, group) => total + group.quantity, 0),
       );
     }
-    for (const group of tankMovements.outgoing.toTanks) {
+    for (const group of outgoingGroups) {
       quantityByTank.set(group.tankNumber, group.quantity);
     }
   }
   const activeBatchByTankId = getActiveBatchByTankId(batches);
 
-  const incomingGroups = tankMovements?.incoming.fromTanks ?? [];
-  const outgoingGroups = tankMovements?.outgoing.toTanks ?? [];
-  const otherMovements = tankMovements?.outgoing.otherMovements ?? [];
   const hasAnyMovement =
     incomingGroups.length > 0 ||
     outgoingGroups.length > 0 ||
@@ -206,7 +265,7 @@ export default function MapDetailScreen() {
 
   const isIngreso = flowDirection === "ingreso";
   const selectedTotal = isIngreso
-    ? tankMovements?.incoming.totalQuantity ?? 0
+    ? incomingGroups.reduce((total, group) => total + group.quantity, 0)
     : outgoingGroups.reduce((total, group) => total + group.quantity, 0);
   const selectedTankCount = isIngreso
     ? incomingGroups.length
@@ -217,6 +276,23 @@ export default function MapDetailScreen() {
 
   const hasIngreso = incomingGroups.length > 0;
   const hasSalida = outgoingGroups.length > 0 || otherMovements.length > 0;
+  const selectedBatchStatus = selectedBatch
+    ? selectedBatch.batchesStatus === BatchStatus.ACTIVE
+      ? "Lote activo"
+      : "Lote cosechado"
+    : "Todos los lotes del tanque";
+  const selectedBatchSubtitle = selectedBatch
+    ? `${selectedBatchStatus} · ${formatQuantity(selectedBatch.initialQuantity)} org.`
+    : selectedBatchStatus;
+
+  function handleBatchSelect(batchId: string | null) {
+    if (!id) return;
+
+    setChosenBatch({ tankId: id, batchId });
+    setFlowDirection(null);
+    setShowBatchPicker(false);
+  }
+
   const currentDaysInCulture = getDaysInCulture(
     currentTank ? activeBatchByTankId.get(currentTank.id)?.stockingDate : null,
   );
@@ -286,6 +362,47 @@ export default function MapDetailScreen() {
                 Actual
               </Text>
             </View>
+          </View>
+        )}
+
+        {!showSkeletons && !hasNoTanks && (
+          <View className="mb-3">
+            <Text className="mb-1.5 text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
+              Movimientos de
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cambiar lote del historial"
+              onPress={() => setShowBatchPicker(true)}
+              className="flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3 py-2 dark:border-border-dark dark:bg-backgroundElement-dark"
+            >
+              <View className="flex-1 flex-row items-center gap-2">
+                <MaterialCommunityIcons
+                  name="layers-outline"
+                  size={16}
+                  color={theme.primary}
+                />
+                <View className="flex-1">
+                  <Text
+                    numberOfLines={1}
+                    className="text-xs font-semibold text-text dark:text-text-dark"
+                  >
+                    {selectedBatch ? getBatchLabel(selectedBatch) : "Histórico completo"}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-[10px] text-textSecondary dark:text-textSecondary-dark"
+                  >
+                    {selectedBatchSubtitle}
+                  </Text>
+                </View>
+              </View>
+              <MaterialCommunityIcons
+                name="chevron-down"
+                size={16}
+                color={theme.textSecondary}
+              />
+            </TouchableOpacity>
           </View>
         )}
 
@@ -386,6 +503,11 @@ export default function MapDetailScreen() {
             </View>
 
             <View className="mb-3">
+              <Skeleton className="mb-1.5 h-3 w-20 rounded-md" />
+              <Skeleton className="h-11 w-full rounded-xl" />
+            </View>
+
+            <View className="mb-3">
               <Skeleton className="mb-1.5 h-3 w-24 rounded-md" />
               <View className="flex-row gap-2">
                 <Skeleton className="h-9 flex-1 rounded-xl" />
@@ -426,7 +548,9 @@ export default function MapDetailScreen() {
               color={theme.textTertiary}
             />
             <Text className="ml-2 flex-1 text-[11px] text-textSecondary dark:text-textSecondary-dark">
-              Este tanque todavía no tiene traslados registrados.
+              {selectedBatchId
+                ? "Este lote todavía no tiene traslados registrados."
+                : "Este tanque todavía no tiene traslados registrados."}
             </Text>
           </View>
         )}
@@ -452,17 +576,35 @@ export default function MapDetailScreen() {
         )}
 
         {!showSkeletons && visibleConnections.length > 0 && (
-          <View className="mb-4 flex-row items-center justify-center gap-2">
-            <View className="flex-row items-center gap-1.5">
+          <View className="mb-3 items-center">
+            <View className="flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
               <View className="h-1 w-4 rounded-full bg-primary" />
-              <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                Ruta del flujo
+              <Text className="text-[11px] font-semibold text-text dark:text-text-dark">
+                {formatQuantity(selectedTotal)} org.
+              </Text>
+              <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                {isIngreso ? "desde" : "hacia"} {selectedTankCount}{" "}
+                {selectedTankCount === 1 ? "tanque" : "tanques"}
+              </Text>
+              <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+                ·
+              </Text>
+              <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                {isIngreso ? "entra al tanque actual" : "sale del tanque actual"}
               </Text>
             </View>
-            <Text className="text-textTertiary dark:text-textTertiary-dark">·</Text>
-            <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-              {isIngreso ? "entra al tanque actual" : "sale del tanque actual"}
-            </Text>
+
+            {flowDirection === "salida" && otherMovements.length > 0 && (
+              <Text className="mt-0.5 text-center text-[10px] text-textTertiary dark:text-textTertiary-dark">
+                Otros:{" "}
+                {otherMovements
+                  .map(
+                    (group) =>
+                      `${OTHER_MOVEMENT_LABELS[group.movementType] ?? group.movementType} ${formatQuantity(group.quantity)}`,
+                  )
+                  .join(" · ")}
+              </Text>
+            )}
           </View>
         )}
 
@@ -471,10 +613,8 @@ export default function MapDetailScreen() {
             <TankFlowOverlay
               tankPositions={tankPositions}
               visibleConnections={visibleConnections}
-              animatedFlowProps={animatedFlowProps}
-              animatedTrunkFlowProps={animatedTrunkFlowProps}
-              animatedUpperSpineFlowProps={animatedUpperSpineFlowProps}
-              animatedLowerSpineFlowProps={animatedLowerSpineFlowProps}
+              flowProgress={flowProgress}
+              reducedMotion={reducedMotion}
             />
 
             <View className="flex-row flex-wrap justify-between gap-y-11">
@@ -501,15 +641,6 @@ export default function MapDetailScreen() {
                       tankNumber={tank.tankNumber}
                       tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
                       currentQuantity={activeBatchByTankId.get(tank.id)?.currentQuantity}
-                      onPress={
-                        isSelectedTank
-                          ? undefined
-                          : () =>
-                              router.push({
-                                pathname: "/tanks/[id]/map",
-                                params: { id: tank.id },
-                              })
-                      }
                     />
                     {flowDirection && quantity !== undefined && (
                       <Text className="absolute -bottom-6 w-full text-center text-[11px] font-semibold text-primary dark:text-primary-dark">
@@ -523,54 +654,14 @@ export default function MapDetailScreen() {
           </View>
         )}
 
-        {!showSkeletons && !loadError && flowDirection && hasDirectionData && (
-          <Card className="mb-4 mt-1 p-3">
-            <View className="flex-row items-center justify-between gap-2">
-              <View className="flex-row items-center gap-2.5">
-                <View className="h-8 w-8 items-center justify-center rounded-full bg-primary/10 dark:bg-primary-dark/10">
-                  <MaterialCommunityIcons
-                    name={isIngreso ? "arrow-down-left" : "arrow-up-right"}
-                    size={17}
-                    color={theme.primary}
-                  />
-                </View>
-                <View>
-                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-                    {isIngreso ? "Total ingresado" : "Total transferido"}
-                  </Text>
-                  <Text className="text-base font-bold tracking-tight text-text dark:text-text-dark">
-                    {formatQuantity(selectedTotal)}{" "}
-                    <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                      organismos
-                    </Text>
-                  </Text>
-                </View>
-              </View>
-
-              <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                {selectedTankCount} {selectedTankCount === 1 ? "tanque" : "tanques"}
-              </Text>
-            </View>
-
-            {flowDirection === "salida" && otherMovements.length > 0 && (
-              <View className="mt-2.5 flex-row flex-wrap gap-1.5 border-t border-border pt-2.5 dark:border-border-dark">
-                {otherMovements.map((group) => (
-                  <View
-                    key={group.movementType}
-                    className="flex-row items-center rounded-full bg-backgroundSelected px-2 py-0.5 dark:bg-backgroundSelected-dark"
-                  >
-                    <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                      {OTHER_MOVEMENT_LABELS[group.movementType] ?? group.movementType}
-                    </Text>
-                    <Text className="ml-1 text-[11px] font-bold text-text dark:text-text-dark">
-                      {formatQuantity(group.quantity)}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </Card>
-        )}
+        <BatchScopePicker
+          visible={showBatchPicker}
+          batches={tankBatches}
+          selectedBatchId={selectedBatchId}
+          activeBatchId={activeTankBatch?.id ?? null}
+          onSelect={handleBatchSelect}
+          onClose={() => setShowBatchPicker(false)}
+        />
       </View>
     </ScreenLayout>
   );

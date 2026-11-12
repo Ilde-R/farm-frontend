@@ -1,7 +1,10 @@
-import Svg, { G, Line, Polyline } from "react-native-svg";
-import Animated from "react-native-reanimated";
 import { useColorScheme } from "@/core/theme/use-theme";
 import { flowColors } from "@/core/theme/tokens";
+import Svg, { Circle, G, Line, Polygon, Polyline } from "react-native-svg";
+import Animated, {
+    useAnimatedProps,
+    type SharedValue,
+} from "react-native-reanimated";
 import { getCircleBorderPoint } from "../utils/tank-geometry";
 import type { TankPosition } from "../types/tank";
 
@@ -16,22 +19,110 @@ export type TankConnection = {
 type TankFlowOverlayProps = {
     tankPositions: Record<number, TankPosition>;
     visibleConnections: TankConnection[];
-    animatedFlowProps: object;
-    animatedTrunkFlowProps: object;
-    animatedUpperSpineFlowProps: object;
-    animatedLowerSpineFlowProps: object;
+    /** 0 → 1 loop. The particle always travels from the source to the destination. */
+    flowProgress: SharedValue<number>;
+    /** When enabled, keep the static route and arrows but skip the moving particles. */
+    reducedMotion?: boolean;
 };
 
-const AnimatedLine = Animated.createAnimatedComponent(Line);
-const AnimatedPolyline = Animated.createAnimatedComponent(Polyline);
+type Point = { x: number; y: number };
+type FlowPath = {
+    key: string;
+    xs: number[];
+    ys: number[];
+    cumulative: number[];
+    total: number;
+    arrowPoints: string;
+};
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const PARTICLES_PER_PATH = 2;
+const PARTICLE_RADIUS = 4;
+
+function buildFlowPath(points: Point[]): Omit<FlowPath, "key" | "arrowPoints"> {
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const cumulative: number[] = [0];
+
+    for (let index = 1; index < points.length; index += 1) {
+        cumulative.push(
+            cumulative[index - 1] +
+                Math.hypot(
+                    points[index].x - points[index - 1].x,
+                    points[index].y - points[index - 1].y,
+                ),
+        );
+    }
+
+    return { xs, ys, cumulative, total: cumulative[cumulative.length - 1] };
+}
+
+function getArrowPoints(tip: Point, previous: Point, size = 7) {
+    const angle = Math.atan2(tip.y - previous.y, tip.x - previous.x);
+    const baseX = tip.x - size * Math.cos(angle);
+    const baseY = tip.y - size * Math.sin(angle);
+    const spread = size * 0.6;
+    const perpendicularX = -Math.sin(angle) * spread;
+    const perpendicularY = Math.cos(angle) * spread;
+
+    return `${tip.x},${tip.y} ${baseX + perpendicularX},${baseY + perpendicularY} ${baseX - perpendicularX},${baseY - perpendicularY}`;
+}
+
+function FlowParticle({
+    xs,
+    ys,
+    cumulative,
+    total,
+    progress,
+    phase,
+    color,
+}: {
+    xs: number[];
+    ys: number[];
+    cumulative: number[];
+    total: number;
+    progress: SharedValue<number>;
+    phase: number;
+    color: string;
+}) {
+    const animatedProps = useAnimatedProps(() => {
+        const cycle = (progress.value + phase) % 1;
+        const distance = cycle * total;
+        let index = 1;
+
+        while (index < cumulative.length - 1 && cumulative[index] < distance) {
+            index += 1;
+        }
+
+        const segmentStart = cumulative[index - 1];
+        const segmentLength = cumulative[index] - segmentStart;
+        const rawPosition =
+            segmentLength > 0 ? (distance - segmentStart) / segmentLength : 0;
+        const position = Math.min(Math.max(rawPosition, 0), 1);
+
+        return {
+            cx: xs[index - 1] + (xs[index] - xs[index - 1]) * position,
+            cy: ys[index - 1] + (ys[index] - ys[index - 1]) * position,
+            // Fade in at the source and out at the destination.
+            opacity: Math.min(1, cycle * 12, (1 - cycle) * 12),
+        };
+    });
+
+    return (
+        <AnimatedCircle
+            animatedProps={animatedProps}
+            r={PARTICLE_RADIUS}
+            fill={color}
+        />
+    );
+}
 
 export default function TankFlowOverlay({
     tankPositions,
     visibleConnections,
-    animatedFlowProps,
-    animatedTrunkFlowProps,
-    animatedUpperSpineFlowProps,
-    animatedLowerSpineFlowProps,
+    flowProgress,
+    reducedMotion = false,
 }: TankFlowOverlayProps) {
     const scheme = useColorScheme();
     const palette = flowColors[scheme];
@@ -43,14 +134,19 @@ export default function TankFlowOverlay({
 
     if (readyConnections.length === 0) return null;
 
-    const hubId = readyConnections[0].direction === "ingreso"
-        ? readyConnections[0].toId
-        : readyConnections[0].fromId;
+    const hubId =
+        readyConnections[0].direction === "ingreso"
+            ? readyConnections[0].toId
+            : readyConnections[0].fromId;
     const hubPosition = tankPositions[hubId];
     const branches = readyConnections
-        .filter((connection) => connection.fromId === hubId || connection.toId === hubId)
+        .filter(
+            (connection) =>
+                connection.fromId === hubId || connection.toId === hubId,
+        )
         .map((connection) => {
-            const tankId = connection.fromId === hubId ? connection.toId : connection.fromId;
+            const tankId =
+                connection.fromId === hubId ? connection.toId : connection.fromId;
             return { connection, tankId, position: tankPositions[tankId] };
         })
         .filter((branch) => branch.position);
@@ -66,42 +162,82 @@ export default function TankFlowOverlay({
             right: position.x + position.width,
         }))
         .sort((first, second) => first.centerX - second.centerX)
-        .reduce<{ centerX: number; left: number; right: number }[]>((result, position) => {
-            const column = result.find(
-                (candidate) => Math.abs(candidate.centerX - position.centerX) < 2,
-            );
-            if (column) {
-                column.left = Math.min(column.left, position.left);
-                column.right = Math.max(column.right, position.right);
-            } else {
-                result.push({ ...position });
-            }
-            return result;
-        }, []);
-    const centralX = columns.length > 1
-        ? (columns[0].right + columns[1].left) / 2
-        : branches.reduce(
-              (total, branch) => total + branch.position.x + branch.position.width / 2,
-              0,
-          ) / branches.length;
+        .reduce<{ centerX: number; left: number; right: number }[]>(
+            (result, position) => {
+                const column = result.find(
+                    (candidate) =>
+                        Math.abs(candidate.centerX - position.centerX) < 2,
+                );
+                if (column) {
+                    column.left = Math.min(column.left, position.left);
+                    column.right = Math.max(column.right, position.right);
+                } else {
+                    result.push({ ...position });
+                }
+                return result;
+            },
+            [],
+        );
+    const centralX =
+        columns.length > 1
+            ? (columns[0].right + columns[1].left) / 2
+            : branches.reduce(
+                  (total, branch) =>
+                      total +
+                      branch.position.x +
+                      branch.position.width / 2,
+                  0,
+              ) / branches.length;
     const hubPoint = getCircleBorderPoint(hubPosition, {
         x: centralX - hubCenterX,
         y: 0,
     });
     const firstBranchY = Math.min(
         hubCenterY,
-        ...branches.map((branch) => branch.position.y + branch.position.height / 2),
+        ...branches.map(
+            (branch) => branch.position.y + branch.position.height / 2,
+        ),
     );
     const lastBranchY = Math.max(
         hubCenterY,
-        ...branches.map((branch) => branch.position.y + branch.position.height / 2),
+        ...branches.map(
+            (branch) => branch.position.y + branch.position.height / 2,
+        ),
     );
     const hasUpperBranches = branches.some(
-        (branch) => branch.position.y + branch.position.height / 2 < hubCenterY,
+        (branch) =>
+            branch.position.y + branch.position.height / 2 < hubCenterY,
     );
     const hasLowerBranches = branches.some(
-        (branch) => branch.position.y + branch.position.height / 2 > hubCenterY,
+        (branch) =>
+            branch.position.y + branch.position.height / 2 > hubCenterY,
     );
+
+    const flowPaths = branches.map<FlowPath>(({ connection, tankId, position }) => {
+        const branchCenterX = position.x + position.width / 2;
+        const branchCenterY = position.y + position.height / 2;
+        const branchPoint = getCircleBorderPoint(position, {
+            x: centralX - branchCenterX,
+            y: 0,
+        });
+        const spinePoint = { x: centralX, y: branchCenterY };
+        const hubSpinePoint = { x: centralX, y: hubCenterY };
+
+        // Always build the path in flow order: source → destination.
+        const flowPoints =
+            connection.fromId === hubId
+                ? [hubPoint, hubSpinePoint, spinePoint, branchPoint]
+                : [branchPoint, spinePoint, hubSpinePoint, hubPoint];
+
+        const destination = flowPoints[flowPoints.length - 1];
+        const previous = flowPoints[flowPoints.length - 2];
+
+        return {
+            key: `${connection.fromId}-${connection.toId}-${tankId}-${connection.direction}`,
+            ...buildFlowPath(flowPoints),
+            arrowPoints: getArrowPoints(destination, previous),
+        };
+    });
 
     return (
         <Svg
@@ -117,62 +253,25 @@ export default function TankFlowOverlay({
                     stroke={trunkColor}
                     strokeWidth={4}
                 />
-                <AnimatedLine
-                    animatedProps={animatedTrunkFlowProps}
-                    x1={hubPoint.x}
-                    y1={hubPoint.y}
-                    x2={centralX}
-                    y2={hubCenterY}
-                    stroke={flowColor}
-                    strokeWidth={3}
-                    strokeDasharray="4 16"
-                    strokeLinecap="round"
-                />
                 {hasUpperBranches && (
-                    <>
-                        <Line
-                            x1={centralX}
-                            y1={firstBranchY}
-                            x2={centralX}
-                            y2={hubCenterY}
-                            stroke={trunkColor}
-                            strokeWidth={4}
-                        />
-                        <AnimatedLine
-                            animatedProps={animatedUpperSpineFlowProps}
-                            x1={centralX}
-                            y1={firstBranchY}
-                            x2={centralX}
-                            y2={hubCenterY}
-                            stroke={flowColor}
-                            strokeWidth={3}
-                            strokeDasharray="4 16"
-                            strokeLinecap="round"
-                        />
-                    </>
+                    <Line
+                        x1={centralX}
+                        y1={firstBranchY}
+                        x2={centralX}
+                        y2={hubCenterY}
+                        stroke={trunkColor}
+                        strokeWidth={4}
+                    />
                 )}
                 {hasLowerBranches && (
-                    <>
-                        <Line
-                            x1={centralX}
-                            y1={hubCenterY}
-                            x2={centralX}
-                            y2={lastBranchY}
-                            stroke={trunkColor}
-                            strokeWidth={4}
-                        />
-                        <AnimatedLine
-                            animatedProps={animatedLowerSpineFlowProps}
-                            x1={centralX}
-                            y1={hubCenterY}
-                            x2={centralX}
-                            y2={lastBranchY}
-                            stroke={flowColor}
-                            strokeWidth={3}
-                            strokeDasharray="4 16"
-                            strokeLinecap="round"
-                        />
-                    </>
+                    <Line
+                        x1={centralX}
+                        y1={hubCenterY}
+                        x2={centralX}
+                        y2={lastBranchY}
+                        stroke={trunkColor}
+                        strokeWidth={4}
+                    />
                 )}
                 {branches.map(({ connection, tankId, position }) => {
                     const targetCenterX = position.x + position.width / 2;
@@ -184,25 +283,37 @@ export default function TankFlowOverlay({
                     const branchPoints = `${centralX},${targetCenterY} ${targetPoint.x},${targetPoint.y}`;
 
                     return (
-                        <G key={`${connection.fromId}-${connection.toId}-${connection.direction}-${tankId}`}>
-                            <Polyline
-                                points={branchPoints}
-                                fill="none"
-                                stroke={trunkColor}
-                                strokeWidth={4}
-                            />
-                            <AnimatedPolyline
-                                animatedProps={animatedFlowProps}
-                                points={branchPoints}
-                                fill="none"
-                                stroke={flowColor}
-                                strokeWidth={3}
-                                strokeDasharray="4 16"
-                                strokeLinecap="round"
-                            />
-                        </G>
+                        <Polyline
+                            key={`${connection.fromId}-${connection.toId}-${connection.direction}-${tankId}`}
+                            points={branchPoints}
+                            fill="none"
+                            stroke={trunkColor}
+                            strokeWidth={4}
+                        />
                     );
                 })}
+
+                {flowPaths.map((path) => (
+                    <G key={path.key}>
+                        <Polygon points={path.arrowPoints} fill={flowColor} />
+                        {!reducedMotion &&
+                            Array.from(
+                                { length: PARTICLES_PER_PATH },
+                                (_, index) => (
+                                    <FlowParticle
+                                        key={index}
+                                        xs={path.xs}
+                                        ys={path.ys}
+                                        cumulative={path.cumulative}
+                                        total={path.total}
+                                        progress={flowProgress}
+                                        phase={index / PARTICLES_PER_PATH}
+                                        color={flowColor}
+                                    />
+                                ),
+                            )}
+                    </G>
+                ))}
             </G>
         </Svg>
     );

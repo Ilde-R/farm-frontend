@@ -7,13 +7,14 @@ import StatusPill, { type StatusPillTone } from "@/core/components/ui/status-pil
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
+import { formatDate, formatQuantity } from "@/core/utils/format";
 import { useBatch } from "@/features/batches/contexts/BatchContext";
 import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import { useTank } from "@/features/tanks/contexts/TankContext";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, memo, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 
 type StatusPresentation = {
   label: string;
@@ -33,8 +34,26 @@ function getBatchStatusPresentation(
   return BATCH_STATUS_PRESENTATION[status] ?? FALLBACK_STATUS;
 }
 
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString("es-MX");
+function getDaysInCulture(stockingDate: string, endDate?: string | null) {
+  const start = new Date(stockingDate).getTime();
+  const end = endDate ? new Date(endDate).getTime() : Date.now();
+
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+
+  return Math.max(0, Math.floor((end - start) / 86_400_000));
+}
+
+function getBatchMeta(batch: Batch) {
+  const days = getDaysInCulture(batch.stockingDate, batch.harvestedDate);
+  const dayLabel = `${days} ${days === 1 ? "día" : "días"}`;
+
+  if (batch.batchesStatus === BatchStatus.ACTIVE) {
+    return `${dayLabel} de cultivo`;
+  }
+
+  return batch.harvestedDate
+    ? `Cosechado el ${formatDate(batch.harvestedDate)} · ${dayLabel}`
+    : "Cosechado";
 }
 
 interface BatchRowProps {
@@ -51,57 +70,88 @@ const BatchRow = memo(function BatchRow({
   const theme = useTheme();
   const status = getBatchStatusPresentation(batch.batchesStatus);
   const isActive = batch.batchesStatus === BatchStatus.ACTIVE;
+  const survivalRate =
+    batch.initialQuantity > 0
+      ? Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round((batch.currentQuantity / batch.initialQuantity) * 100),
+          ),
+        )
+      : null;
 
   return (
-    <Card className="mb-3 p-4">
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1 pr-3">
-          <Text className="text-[10px] font-semibold uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-            Lote
-          </Text>
-          <View className="mt-1 flex-row items-center">
+    <Card className="mb-2.5 p-3.5">
+      <View className="flex-row items-start justify-between gap-2">
+        <View className="flex-1">
+          <View className="flex-row items-center gap-1.5">
             <MaterialCommunityIcons
               name="calendar-blank-outline"
               size={13}
               color={theme.textTertiary}
             />
-            <Text className="ml-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-[11px] text-textSecondary dark:text-textSecondary-dark"
+            >
               Sembrado el {formatDate(batch.stockingDate)}
             </Text>
           </View>
+
+          <Text
+            numberOfLines={1}
+            className="mt-1 text-[11px] text-textSecondary dark:text-textSecondary-dark"
+          >
+            {getBatchMeta(batch)}
+          </Text>
         </View>
 
         <StatusPill label={status.label} tone={status.tone} />
       </View>
 
-      <View className="mt-4 flex-row rounded-xl bg-background dark:bg-background-dark p-3">
+      <View className="mt-2.5 flex-row rounded-lg bg-background p-2.5 dark:bg-background-dark">
         <View className="flex-1">
-          <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+          <Text className="text-[9px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
             Inicial
           </Text>
-          <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
-            {batch.initialQuantity}
+          <Text className="mt-0.5 text-[15px] font-bold text-text dark:text-text-dark">
+            {formatQuantity(batch.initialQuantity)}
           </Text>
         </View>
-        <View className="mx-3 w-px bg-border dark:bg-border-dark" />
+
+        <View className="mx-2.5 w-px bg-border dark:bg-border-dark" />
+
         <View className="flex-1">
-          <Text className="text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+          <Text className="text-[9px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
             Actual
           </Text>
-          <Text className="mt-1 text-lg font-bold text-text dark:text-text-dark">
-            {batch.currentQuantity}
+          <Text className="mt-0.5 text-[15px] font-bold text-text dark:text-text-dark">
+            {formatQuantity(batch.currentQuantity)}
           </Text>
         </View>
       </View>
 
-      {batch.harvestedDate && (
-        <View className="mt-3 flex-row items-center justify-between">
-          <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-            Fecha de cosecha
-          </Text>
-          <Text className="text-xs font-medium text-text dark:text-text-dark">
-            {formatDate(batch.harvestedDate)}
-          </Text>
+      {survivalRate != null && (
+        <View className="mt-2">
+          <View className="mb-1 flex-row items-center justify-between">
+            <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
+              Supervivencia
+            </Text>
+            <Text className="text-[10px] font-semibold text-text dark:text-text-dark">
+              {survivalRate}%
+            </Text>
+          </View>
+          <View className="h-1 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
+            <View
+              style={{
+                width: `${survivalRate}%`,
+                backgroundColor:
+                  survivalRate >= 80 ? theme.success : theme.warning,
+              }}
+              className="h-full rounded-full"
+            />
+          </View>
         </View>
       )}
 
@@ -114,12 +164,12 @@ const BatchRow = memo(function BatchRow({
           disabled={harvestingId !== null}
           accessibilityLabel={`Cosechar lote del ${formatDate(batch.stockingDate)}`}
           onPress={() => onHarvest(batch)}
-          className="mt-4 bg-primary/10 dark:bg-primary-dark/10"
+          className="mt-2.5 bg-primary/10 py-1.5 dark:bg-primary-dark/10"
           icon={
             harvestingId === batch.id ? undefined : (
               <MaterialCommunityIcons
                 name="basket-check-outline"
-                size={18}
+                size={16}
                 color={theme.primary}
               />
             )
@@ -132,25 +182,25 @@ const BatchRow = memo(function BatchRow({
 
 export default function TankBatchesScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
   const { tanks } = useTank();
-  const { batches, isLoading, fetchBatches, harvestBatch } = useBatch();
+  const { batches, fetchBatches, harvestBatch } = useBatch();
   const toast = useToast();
   const tank = tanks.find((item) => item.id === id);
   const [harvestingId, setHarvestingId] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(batches.length > 0);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const loadBatches = useCallback(() => {
+    setLoadError(null);
     return fetchBatches()
       .catch((error) => {
-        toast.show({
-          message: getErrorMessage(error, "No se pudieron cargar los lotes."),
-          type: "error",
-        });
+        setLoadError(getErrorMessage(error, "No se pudieron cargar los lotes."));
       })
       .finally(() => setHasLoaded(true));
-  }, [fetchBatches, toast]);
+  }, [fetchBatches]);
 
   useFocusEffect(
     useCallback(() => {
@@ -165,6 +215,10 @@ export default function TankBatchesScreen() {
     } finally {
       setIsRefreshing(false);
     }
+  }
+
+  function handleRetry() {
+    void loadBatches();
   }
 
   const handleHarvest = useCallback(
@@ -200,11 +254,17 @@ export default function TankBatchesScreen() {
 
   const tankBatches = batches
     .filter((batch) => batch.tankId === id)
-    .sort(
-      (first, second) =>
+    .sort((first, second) => {
+      const firstRank = first.batchesStatus === BatchStatus.ACTIVE ? 0 : 1;
+      const secondRank = second.batchesStatus === BatchStatus.ACTIVE ? 0 : 1;
+
+      if (firstRank !== secondRank) return firstRank - secondRank;
+
+      return (
         new Date(second.stockingDate).getTime() -
-        new Date(first.stockingDate).getTime(),
-    );
+        new Date(first.stockingDate).getTime()
+      );
+    });
 
   const activeCount = tankBatches.filter(
     (batch) => batch.batchesStatus === BatchStatus.ACTIVE,
@@ -222,30 +282,87 @@ export default function TankBatchesScreen() {
     >
       <View className="pb-8">
         {showSkeletons && (
-          <View className="pt-1">
-            <Skeleton className="mb-3 h-3 w-24 rounded-md" />
+          <View>
+            <Skeleton className="mb-2.5 h-3 w-24 rounded-md" />
+
             {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="mb-3 h-44 w-full rounded-2xl" />
+              <View
+                key={index}
+                className="mb-2.5 rounded-2xl border border-border bg-backgroundElement p-3.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+              >
+                <View className="flex-row items-start justify-between gap-2">
+                  <View className="flex-1">
+                    <Skeleton className="h-3 w-36 rounded-md" />
+                    <Skeleton className="mt-1.5 h-3 w-24 rounded-md" />
+                  </View>
+                  <Skeleton className="h-6 w-16 rounded-full" />
+                </View>
+
+                <View className="mt-2.5 flex-row rounded-lg bg-background p-2.5 dark:bg-background-dark">
+                  <View className="flex-1">
+                    <Skeleton className="h-2.5 w-10 rounded-md" />
+                    <Skeleton className="mt-1 h-4 w-20 rounded-md" />
+                  </View>
+                  <View className="mx-2.5 w-px bg-border dark:bg-border-dark" />
+                  <View className="flex-1">
+                    <Skeleton className="h-2.5 w-10 rounded-md" />
+                    <Skeleton className="mt-1 h-4 w-20 rounded-md" />
+                  </View>
+                </View>
+
+                <View className="mt-2">
+                  <View className="mb-1 flex-row items-center justify-between">
+                    <Skeleton className="h-2.5 w-16 rounded-md" />
+                    <Skeleton className="h-2.5 w-8 rounded-md" />
+                  </View>
+                  <Skeleton className="h-1 w-full rounded-full" />
+                </View>
+
+                <Skeleton className="mt-2.5 h-8 w-full rounded-lg" />
+              </View>
             ))}
           </View>
         )}
 
-        {!showSkeletons && !isLoading && tankBatches.length === 0 && (
+        {!showSkeletons && loadError && (
+          <View className="mb-3 flex-row items-center rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 dark:border-danger-dark/30">
+            <Text className="flex-1 text-[11px] text-danger dark:text-danger-dark">
+              {loadError}
+            </Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={handleRetry}>
+              <Text className="ml-2 text-[11px] font-semibold text-primary dark:text-primary-dark">
+                Reintentar
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {!showSkeletons && !loadError && tankBatches.length === 0 && (
           <EmptyState
             icon="clipboard-text-outline"
             title="Sin lotes registrados"
             description="Este tanque todavía no tiene lotes."
-            className="mt-8"
+            actionLabel={id ? "Sembrar lote" : undefined}
+            onAction={
+              id
+                ? () =>
+                    router.push({
+                      pathname: "/tanks/[id]/edit",
+                      params: { id },
+                    })
+                : undefined
+            }
+            className="mt-6"
           />
         )}
 
         {!showSkeletons && tankBatches.length > 0 && (
-          <View className="mb-3 flex-row items-center justify-between">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+          <View className="mb-2.5 flex-row items-center justify-between">
+            <Text className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
               {tankBatches.length} {tankBatches.length === 1 ? "lote" : "lotes"}
             </Text>
             {activeCount > 0 && (
-              <Text className="text-xs font-medium text-success dark:text-success-dark">
+              <Text className="text-[11px] font-medium text-success dark:text-success-dark">
                 {activeCount} activo{activeCount === 1 ? "" : "s"}
               </Text>
             )}
