@@ -9,10 +9,3 @@ export interface PressureReading {
   blowerConfigId?: string;
   deviceTs?: number;
 }
-
-export interface PressureReadingEvent {
-  event: WsEventType.PRESSURE_READING;
-  data: PressureReading;
-}
-
-export type WsIncomingMessage = PressureReadingEvent;

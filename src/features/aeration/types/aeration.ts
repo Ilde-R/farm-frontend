@@ -21,10 +21,6 @@ export interface Aeration {
     blowerConfig: AerationConfig;
 }
 
-export interface AerationResponse {
-    data: Aeration;
-}
-
 export interface CreateAerationPayload {
     blowerId: string;
     blowerName: string;

@@ -9,7 +9,7 @@ function useAsyncState<T>(
   initialValue: [boolean, T | null] = [true, null]
 ): UseStateHook<T> {
   return useReducer(
-    (state: [boolean, T | null], action: T | null = null): [boolean, T | null] => [
+    (_state: [boolean, T | null], action: T | null = null): [boolean, T | null] => [
       false,
       action,
     ],
@@ -55,7 +55,7 @@ export function useStorageState(key: string): UseStateHook<string> {
     } else {
       SecureStore.getItemAsync(key).then((value: string | null) => {
         setState(value);
-      }).catch((e) => {
+      }).catch(() => {
         setState(null);
       });
     }

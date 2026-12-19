@@ -1,3 +1,4 @@
+import { queryClient } from "@/core/api/query-client";
 import { ErrorBoundary } from "@/core/components/error-boundary";
 import { SplashScreenController } from "@/core/components/splash-screen-controller";
 import { ToastProvider } from "@/core/components/ui/toast";
@@ -5,9 +6,7 @@ import { Colors } from "@/core/constants/theme";
 import { setupNotifications } from "@/core/utils/notifications";
 import { SocketProvider } from "@/features/aeration/contexts/AerationSocketContext";
 import { SessionProvider, useSession } from "@/features/auth/contexts/AuthContext";
-import { BatchProvider } from "@/features/batches/contexts/BatchContext";
-import { TankMovementProvider } from "@/features/tank-movements/contexts/TankMovementContext";
-import { TankProvider } from "@/features/tanks/contexts/TankContext";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -89,20 +88,16 @@ export default function RootLayout() {
 
   return (
     <ErrorBoundary>
-      <SessionProvider>
-        <SocketProvider>
-          <TankProvider>
-            <BatchProvider>
-              <TankMovementProvider>
-                <SplashScreenController fontsReady={fontsReady} />
-                <ToastProvider>
-                  <RootNavigator />
-                </ToastProvider>
-              </TankMovementProvider>
-            </BatchProvider>
-          </TankProvider>
-        </SocketProvider>
-      </SessionProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <SocketProvider>
+            <SplashScreenController fontsReady={fontsReady} />
+            <ToastProvider>
+              <RootNavigator />
+            </ToastProvider>
+          </SocketProvider>
+        </SessionProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   );
 }

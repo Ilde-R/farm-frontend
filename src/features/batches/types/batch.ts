@@ -30,7 +30,3 @@ export interface CreateBatchPayload {
     initialQuantity: number;
     stockingDate: string;
 }
-
-export interface CreateBatchResponse {
-    data: Batch;
-}

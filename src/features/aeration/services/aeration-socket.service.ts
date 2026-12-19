@@ -84,7 +84,11 @@ class AerationSocketService {
   }
 
   private buildWsUrl(token: string): string {
-    const baseUrl = (API_URL || "").trim().replace(/\/api\/v1\/?$/, "");
+    const baseUrl = (API_URL || "")
+      .trim()
+      .replace(/\/+$/, "")
+      .replace(/\/api\/v1$/, "")
+      .replace(/\/+$/, "");
     return `${baseUrl.replace(/^http/, "ws")}/?token=${token}`;
   }
 

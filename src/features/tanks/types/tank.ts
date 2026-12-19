@@ -13,10 +13,6 @@ export interface Tank {
   updatedAt: string;
 }
 
-export interface TankResponse {
-  data: Tank;
-}
-
 export interface GetTankResponse {
   data: {
     items: Tank[];

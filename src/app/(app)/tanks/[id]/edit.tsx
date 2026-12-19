@@ -6,14 +6,21 @@ import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { logger } from "@/core/utils/logger";
-import { useBatch } from "@/features/batches/contexts/BatchContext";
+import {
+  useBatches,
+  useCreateBatch,
+} from "@/features/batches/hooks/use-batches";
 import {
   getActiveBatchByTankId,
   getDefaultTankBatch,
   getTankBatches,
 } from "@/features/batches/utils/batch.utils";
 import BatchScopePicker from "@/features/tank-movements/components/batch-scope-picker";
-import { useTankMovement } from "@/features/tank-movements/contexts/TankMovementContext";
+import {
+  useCreateTankMovementOutflows,
+  useCreateTankMovementTransfer,
+  useTankMovements,
+} from "@/features/tank-movements/hooks/use-tank-movements";
 import { MovementType, type TankMovement } from "@/features/tank-movements/types/tank-movement";
 import {
   getBatchLabel,
@@ -24,7 +31,11 @@ import {
 import DayPickerModal from "@/features/tanks/components/day-picker-modal";
 import MovementForm from "@/features/tanks/components/movement-form";
 import { TANK_STATUS_CONFIG } from "@/features/tanks/constants/tank.constants";
-import { useTank } from "@/features/tanks/contexts/TankContext";
+import {
+  useDeleteTank,
+  useTanks,
+  useUpdateTank,
+} from "@/features/tanks/hooks/use-tanks";
 import { TankStatus } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -39,45 +50,41 @@ import {
 } from "react-native";
 
 export default function EditTankScreen() {
-  const { tanks, updateTank, fetchTanks, deleteTank, isLoading: isTanksLoading } = useTank();
-  const {
-    createTankMovementTransfer,
-    createTankMovementOutflows,
-    tankMovements,
-    isLoading: isMovementLoading,
-    fetchTankMovements,
-  } = useTankMovement();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const theme = useTheme();
   const toast = useToast();
+  const showToast = toast.show;
 
-  const { batches, createBatch, fetchBatches } = useBatch();
+  const { tanks, fetchTanks, isLoading: isTanksLoading } = useTanks();
+  const { mutateAsync: updateTank } = useUpdateTank();
+  const { mutateAsync: deleteTank } = useDeleteTank();
+  const { batches, fetchBatches, error: batchesError } = useBatches();
+  const { mutateAsync: createBatch } = useCreateBatch();
+  const {
+    tankMovements,
+    isLoading: isMovementLoading,
+    fetchTankMovements,
+    error: movementsError,
+  } = useTankMovements(id);
+  const { mutateAsync: createTankMovementTransfer } =
+    useCreateTankMovementTransfer();
+  const { mutateAsync: createTankMovementOutflows } =
+    useCreateTankMovementOutflows();
+
   const currentTank = tanks.find((t) => t.id === id);
 
   useEffect(() => {
-    void fetchTanks();
-  }, [fetchTanks]);
+    if (batchesError) {
+      showToast({ message: batchesError, type: "error" });
+    }
+  }, [batchesError, showToast]);
 
   useEffect(() => {
-    void fetchBatches().catch((error) => {
-      toast.show({
-        message: getErrorMessage(error, "No se pudieron cargar los lotes."),
-        type: "error",
-      });
-    });
-  }, [fetchBatches, toast]);
-
-  useEffect(() => {
-    if (!id) return;
-
-    void fetchTankMovements(id).catch((error) => {
-      toast.show({
-        message: getErrorMessage(error, "No se pudieron cargar los movimientos del tanque."),
-        type: "error",
-      });
-    });
-  }, [fetchTankMovements, id, toast]);
+    if (movementsError) {
+      showToast({ message: movementsError, type: "error" });
+    }
+  }, [movementsError, showToast]);
 
   const tankBatches = getTankBatches(batches, currentTank?.id ?? id);
   const activeTankBatch = useMemo(
@@ -267,7 +274,7 @@ export default function EditTankScreen() {
     setOverrideStatus(nextStatus);
     setIsSavingStatus(true);
     try {
-      await updateTank({ tankStatus: nextStatus }, id);
+      await updateTank({ tankId: id, data: { tankStatus: nextStatus } });
       toast.show({ message: "Estado del tanque actualizado.", type: "success" });
     } catch (error) {
       setOverrideStatus(previousStatus);
@@ -329,11 +336,7 @@ export default function EditTankScreen() {
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await Promise.all([
-        fetchTanks(),
-        fetchBatches(),
-        ...(id ? [fetchTankMovements(id)] : []),
-      ]);
+      await Promise.all([fetchTanks(), fetchBatches(), fetchTankMovements()]);
     } catch (error) {
       toast.show({
         message: getErrorMessage(error, "No se pudieron actualizar los datos."),
@@ -575,7 +578,7 @@ export default function EditTankScreen() {
                       await Promise.all([
                         fetchBatches(),
                         fetchTanks(),
-                        ...(id ? [fetchTankMovements(id)] : []),
+                        fetchTankMovements(),
                       ]);
                     } catch (refreshError) {
                       refreshFailed = true;

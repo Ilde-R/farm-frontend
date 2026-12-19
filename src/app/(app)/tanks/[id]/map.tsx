@@ -6,7 +6,7 @@ import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { getErrorMessage } from "@/core/utils/errors";
 import { formatQuantity } from "@/core/utils/format";
-import { useBatch } from "@/features/batches/contexts/BatchContext";
+import { useBatches } from "@/features/batches/hooks/use-batches";
 import { getActiveBatchByTankId, getDefaultTankBatch, getTankBatches } from "@/features/batches/utils/batch.utils";
 import { BatchStatus } from "@/features/batches/types/batch";
 import BatchScopePicker from "@/features/tank-movements/components/batch-scope-picker";
@@ -14,7 +14,7 @@ import {
   getBatchLabel,
   getMovementBatchIdForTank,
 } from "@/features/tank-movements/utils/movement-batch";
-import { useTankMovement } from "@/features/tank-movements/contexts/TankMovementContext";
+import { useTankMovements } from "@/features/tank-movements/hooks/use-tank-movements";
 import {
   MovementType,
   type OtherTankMovementGroup,
@@ -25,13 +25,13 @@ import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card
 import TankFlowOverlay, {
   type TankConnection,
 } from "@/features/tanks/components/tank-flow-overlay";
-import { useTank } from "@/features/tanks/contexts/TankContext";
+import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
 import { TankStatus, type TankPosition } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   Text,
@@ -59,15 +59,29 @@ export default function MapDetailScreen() {
   const theme = useTheme();
   const toast = useToast();
   const tankCardSize = getTankCardSize(width);
-  const { tanks, fetchTanks } = useTank();
-  const { batches, fetchBatches } = useBatch();
-  const { tankMovements: storedTankMovements, fetchTankMovements } =
-    useTankMovement();
+  const {
+    tanks,
+    fetchTanks,
+    error: tanksError,
+    isLoaded: tanksLoaded,
+  } = useTanks();
+  const {
+    batches,
+    fetchBatches,
+    error: batchesError,
+    isLoaded: batchesLoaded,
+  } = useBatches();
+  const {
+    tankMovements: storedTankMovements,
+    fetchTankMovements,
+    error: movementsError,
+    isLoaded: movementsLoaded,
+  } = useTankMovements(id);
   const [tankPositions, setTankPositions] = useState<Record<number, TankPosition>>({});
   const [flowDirection, setFlowDirection] = useState<FlowDirection | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const loadError = tanksError ?? batchesError ?? movementsError;
+  const hasLoaded = tanksLoaded && batchesLoaded && (!id || movementsLoaded);
   const flowProgress = useSharedValue(0);
   const reducedMotion = useReducedMotion();
 
@@ -146,40 +160,28 @@ export default function MapDetailScreen() {
   }, [tankMovements, selectedBatchId, id]);
 
   const loadData = useCallback(() => {
-    setLoadError(null);
-    return Promise.all([
-      fetchTanks(),
-      fetchBatches(),
-      id ? fetchTankMovements(id) : Promise.resolve(),
-    ]);
-  }, [fetchTanks, fetchBatches, fetchTankMovements, id]);
+    return Promise.all([fetchTanks(), fetchBatches(), fetchTankMovements()]);
+  }, [fetchTanks, fetchBatches, fetchTankMovements]);
+
+  const hasFocusedRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
-      let isActive = true;
+      if (!hasFocusedRef.current) {
+        hasFocusedRef.current = true;
+        return;
+      }
 
-      void loadData()
-        .catch((error) => {
-          if (isActive) {
-            setLoadError(
-              getErrorMessage(error, "No se pudieron cargar los datos del mapa."),
-            );
-          }
-        })
-        .finally(() => {
-          if (isActive) setHasLoaded(true);
-        });
-
-      return () => {
-        isActive = false;
-      };
+      // Queries fetch on mount; this refreshes the data when returning to the screen.
+      void loadData().catch(() => {
+        // Errors are exposed through the query errors and rendered inline.
+      });
     }, [loadData]),
   );
 
   function handleRetry() {
     void loadData().catch((error) => {
       const message = getErrorMessage(error, "No se pudieron cargar los datos del mapa.");
-      setLoadError(message);
       toast.show({
         message,
         type: "error",

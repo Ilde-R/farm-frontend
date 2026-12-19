@@ -8,12 +8,12 @@ import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { formatDate, formatQuantity } from "@/core/utils/format";
-import { useBatch } from "@/features/batches/contexts/BatchContext";
+import { useBatches, useHarvestBatch } from "@/features/batches/hooks/use-batches";
 import { Batch, BatchStatus } from "@/features/batches/types/batch";
-import { useTank } from "@/features/tanks/contexts/TankContext";
+import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, memo, useState } from "react";
+import { useCallback, memo, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 
 type StatusPresentation = {
@@ -183,42 +183,47 @@ const BatchRow = memo(function BatchRow({
 export default function TankBatchesScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
-  const { tanks } = useTank();
-  const { batches, fetchBatches, harvestBatch } = useBatch();
+  const { tanks } = useTanks();
+  const {
+    batches,
+    fetchBatches,
+    isLoaded: hasLoaded,
+    error: loadError,
+  } = useBatches();
+  const { mutateAsync: harvestBatch } = useHarvestBatch();
   const toast = useToast();
   const tank = tanks.find((item) => item.id === id);
   const [harvestingId, setHarvestingId] = useState<string | null>(null);
-  const [hasLoaded, setHasLoaded] = useState(batches.length > 0);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
   const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const loadBatches = useCallback(() => {
-    setLoadError(null);
-    return fetchBatches()
-      .catch((error) => {
-        setLoadError(getErrorMessage(error, "No se pudieron cargar los lotes."));
-      })
-      .finally(() => setHasLoaded(true));
-  }, [fetchBatches]);
+  const hasFocusedRef = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
-      void loadBatches();
-    }, [loadBatches]),
+      if (!hasFocusedRef.current) {
+        hasFocusedRef.current = true;
+        return;
+      }
+      void fetchBatches().catch(() => {
+        // The error is exposed through `loadError` in the query state.
+      });
+    }, [fetchBatches]),
   );
 
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await loadBatches();
+      await fetchBatches();
+    } catch {
+      // The error is exposed through `loadError` in the query state.
     } finally {
       setIsRefreshing(false);
     }
   }
 
   function handleRetry() {
-    void loadBatches();
+    void fetchBatches().catch(() => {
+      // The error is exposed through `loadError` in the query state.
+    });
   }
 
   const handleHarvest = useCallback(

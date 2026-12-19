@@ -4,7 +4,7 @@ import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
-import { useTank } from "@/features/tanks/contexts/TankContext";
+import { useCreateTank } from "@/features/tanks/hooks/use-tanks";
 import { TankStatus } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Picker } from "@react-native-picker/picker";
@@ -19,7 +19,7 @@ type CreateTankModalProps = {
 export default function CreateTankModal({ visible, onClose }: CreateTankModalProps) {
   const theme = useTheme();
   const toast = useToast();
-  const { createTank } = useTank();
+  const { mutateAsync: createTank } = useCreateTank();
 
   const [tankNumber, setTankNumber] = useState("");
   const [tankStatus, setTankStatus] = useState<TankStatus>(TankStatus.EMPTY);

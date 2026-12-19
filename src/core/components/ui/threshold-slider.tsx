@@ -51,7 +51,7 @@ export default function ThresholdSlider({
         });
       },
       onPanResponderMove: (_e, gestureState) => {
-        const { x, width } = trackLayout.current;
+        const { width } = trackLayout.current;
         if (width <= 0) return;
         const v = clampAndRound(gestureState.moveX);
         latestValue.current = v;
@@ -61,7 +61,7 @@ export default function ThresholdSlider({
         onCompleteRef.current?.(latestValue.current);
       },
       onPanResponderTerminate: () => {
-        onCompleteRef.current?.(latestValue.current);
+      onCompleteRef.current?.(latestValue.current);
       },
     }),
   ).current;

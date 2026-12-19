@@ -1,3 +1,4 @@
+import { queryClient } from "@/core/api/query-client";
 import { onSessionExpired } from "@/core/api/session-events";
 import { useStorageState } from "@/core/hooks/useStorageState";
 import { logger } from "@/core/utils/logger";
@@ -33,7 +34,7 @@ export function useSession() {
 export function SessionProvider({ children }: PropsWithChildren) {
   const [[isLoading, token], setToken] = useStorageState("accessToken");
   const [[, userRaw], setUser] = useStorageState("authUser");
-  const [[, refreshToken], setRefreshToken] = useStorageState("refreshToken");
+  const [, setRefreshToken] = useStorageState("refreshToken");
   
   const user = userRaw ? JSON.parse(userRaw) : null;
 
@@ -42,6 +43,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setToken(null);
       setUser(null);
       setRefreshToken(null);
+      queryClient.clear();
     });
   }, [setToken, setUser, setRefreshToken]);
 
@@ -87,6 +89,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
           setToken(null);
           setUser(null);
           setRefreshToken(null);
+          queryClient.clear();
         },
         // Actualizar usuario
         updateUser: async (data: UpdateProfilePayload) => {

@@ -6,10 +6,10 @@ import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
-import { useBatch } from "@/features/batches/contexts/BatchContext";
+import { useBatches } from "@/features/batches/hooks/use-batches";
 import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
 import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card";
-import { useTank } from "@/features/tanks/contexts/TankContext";
+import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import { TankStatus, type Tank } from "@/features/tanks/types/tank";
 import {
   computeTankKpis,
@@ -55,41 +55,33 @@ function TankCardSkeleton({ size }: { size: number }) {
 export default function TanksScreen() {
   const theme = useTheme();
   const toast = useToast();
+  const showToast = toast.show;
   const { width } = useWindowDimensions();
   const tankCardSize = getTankCardSize(width);
   const router = useRouter();
 
-  const { tanks, isLoading, error: tanksError, fetchTanks } = useTank();
-  const { batches, fetchBatches } = useBatch();
-  const [hasLoaded, setHasLoaded] = useState(tanks.length > 0);
-  const [hasBatchesLoaded, setHasBatchesLoaded] = useState(batches.length > 0);
+  const {
+    tanks,
+    isLoading,
+    error: tanksError,
+    fetchTanks,
+    isLoaded: hasLoaded,
+  } = useTanks();
+  const {
+    batches,
+    fetchBatches,
+    error: batchesError,
+    isLoaded: hasBatchesLoaded,
+  } = useBatches();
 
   useEffect(() => {
-    let active = true;
-    void fetchTanks().finally(() => {
-      if (active) setHasLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [fetchTanks]);
-
-  useEffect(() => {
-    let active = true;
-    void fetchBatches()
-      .catch((error) => {
-        toast.show({
-          message: getErrorMessage(error, "No se pudieron cargar los lotes."),
-          type: "error",
-        });
-      })
-      .finally(() => {
-        if (active) setHasBatchesLoaded(true);
+    if (batchesError) {
+      showToast({
+        message: batchesError,
+        type: "error",
       });
-    return () => {
-      active = false;
-    };
-  }, [fetchBatches, toast]);
+    }
+  }, [batchesError, showToast]);
 
   const activeBatchByTankId = useMemo(() => getActiveBatchByTankId(batches), [batches]);
 

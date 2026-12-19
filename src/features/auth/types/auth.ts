@@ -22,13 +22,3 @@ export interface LoginPayload {
   email: string;
   password: string;
 }
-
-export interface RefreshTokenPayload {
-  refreshToken: string;
-}
-export interface RefreshTokenResponse {
-  data: {
-    access_token: string;
-    refresh_token: string;
-  }
-}

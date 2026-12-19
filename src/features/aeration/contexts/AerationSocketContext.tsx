@@ -15,7 +15,6 @@ import { getAerationDevicesService } from "../services/aeration.service";
 import type { Aeration, AerationConfig } from "../types/aeration";
 
 interface SocketContextType {
-  lastReadingAt: number | null;
   latestReadings: Map<string, PressureReading>;
   thresholds: Map<string, number>;
   devices: Aeration[];
@@ -42,7 +41,6 @@ export function SocketProvider({ children }: PropsWithChildren) {
   const { token } = useSession();
   const [latestReadings, setLatestReadings] = useState(() => new Map<string, PressureReading>());
   const [thresholds, setThresholds] = useState(() => new Map<string, number>());
-  const [lastReadingAt, setLastReadingAt] = useState<number | null>(null);
   const [devices, setDevices] = useState<Aeration[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(true);
   const [devicesError, setDevicesError] = useState<string | null>(null);
@@ -61,7 +59,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
       const data = await getAerationDevicesService();
       const deviceList = Array.isArray(data) ? data : [];
       setDevices(deviceList);
-      setThresholds((prev) => {
+      setThresholds(() => {
         const next = new Map<string, number>();
         for (const device of deviceList) {
           const config = device.blowerConfig;
@@ -122,7 +120,6 @@ export function SocketProvider({ children }: PropsWithChildren) {
     refreshDevices();
 
     function onPressureReading(data: PressureReading) {
-      setLastReadingAt(Date.now());
       setLatestReadings((prev) => {
         const next = new Map(prev);
         next.set(data.blowerId, data);
@@ -155,7 +152,6 @@ export function SocketProvider({ children }: PropsWithChildren) {
   return (
     <SocketContext.Provider
       value={{
-        lastReadingAt,
         latestReadings,
         thresholds,
         devices,

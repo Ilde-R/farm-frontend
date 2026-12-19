@@ -74,13 +74,16 @@ npm install
 
 ### 3. Configurar variables de entorno
 
-Crea un archivo `.env` en la raíz del proyecto con la URL de tu backend:
+Crea un archivo `.env` en la raíz del proyecto (puedes basarte en `.env.example`) con la URL de tu backend:
 
 ```env
-EXPO_PUBLIC_API_URL=https://tu-backend-url.com/api
-EXPO_PUBLIC_SOCKET_URL=https://tu-backend-url.com
+EXPO_PUBLIC_API_URL=https://tu-backend-url.com/api/v1
 ```
 
+> La URL del WebSocket se deriva automáticamente de `EXPO_PUBLIC_API_URL`.
+>
+> Para builds con EAS, las variables se configuran por entorno (`development`, `preview`, `production`) con `eas env:set` y se descargan en local con `eas env:pull --environment <entorno>`. No pongas secretos en variables `EXPO_PUBLIC_*`: quedan embebidos en la app.
+>
 > *El backend de este proyecto está disponible en [github.com/Ilde-R/farm-backend](https://github.com/Ilde-R/farm-backend/tree/develop).*
 
 ### 4. Ejecutar en modo desarrollo

@@ -11,9 +11,7 @@
         "buildType": "apk"
       },
       "channel": "development",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://78.13.219.157:3000/api/v1"
-      }
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -21,15 +19,11 @@
         "buildType": "apk"
       },
       "channel": "preview",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://78.14.46.214:3000/api/v1"
-      }
+      "environment": "preview"
     },
     "production": {
       "channel": "production",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "http://78.13.219.157:3000/api/v1"
-      }
+      "environment": "production"
     }
   }
 }

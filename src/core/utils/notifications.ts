@@ -10,10 +10,6 @@ try {
   // No disponible en Expo Go
 }
 
-export function isNotificationsAvailable(): boolean {
-  return Notifications !== null;
-}
-
 export async function setupNotifications(): Promise<void> {
   if (!Notifications) return;
 
