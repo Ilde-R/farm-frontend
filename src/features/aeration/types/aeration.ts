@@ -1,15 +1,17 @@
 export interface AerationConfig {
+    id?: string;
+    tenantId?: string;
     blowerId: string;
-    name: string;
+    name: string | null;
     currentThreshold: number;
-    firmwareVersion?: string;
-    wifiRssi?: number;
-    uptimeMs?: number;
-    freeHeap?: number;
-    readIntervalMs?: number;
-    scaleFactor?: number;
+    firmwareVersion?: string | null;
+    wifiRssi?: number | null;
+    uptimeMs?: number | null;
+    freeHeap?: number | null;
+    readIntervalMs?: number | null;
+    scaleFactor?: number | null;
     saveIntervalSeconds: number;
-    lastSaveAt?: string; 
+    lastSaveAt?: string | null;
     lastAlertState?: boolean;
 }
 
@@ -18,6 +20,7 @@ export interface Aeration {
     key: string;
     isActive: boolean;
     blowerConfigId: string;
+    createdAt?: string;
     blowerConfig: AerationConfig;
 }
 
@@ -67,8 +70,8 @@ export interface AerationChartReading {
     date: string;
     psi: number;
     isAlert: boolean;
-    blowerId: string;
-    blowerName: string;
+    blowerId?: string;
+    blowerName?: string | null;
 }
 
 export interface ConfigureEspPayload {

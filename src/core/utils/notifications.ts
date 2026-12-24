@@ -1,17 +1,35 @@
+import { api } from "@/core/api/axios.config";
+import { logger } from "@/core/utils/logger";
+import Constants from "expo-constants";
+import * as Device from "expo-device";
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 type NotificationsModule = typeof import("expo-notifications");
+
+const PUSH_TOKEN_STORAGE_KEY = "expoPushToken";
+const ALERTS_CHANNEL_ID = "alerts";
 
 let Notifications: NotificationsModule | null = null;
 
 try {
   Notifications = require("expo-notifications");
 } catch {
-  // No disponible en Expo Go
+  // No disponible en entornos sin módulo nativo
+}
+
+async function ensureAndroidAlertsChannel(): Promise<void> {
+  if (!Notifications || Platform.OS !== "android") return;
+
+  await Notifications.setNotificationChannelAsync(ALERTS_CHANNEL_ID, {
+    name: "Alertas",
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 250, 250, 250],
+  });
 }
 
 export async function setupNotifications(): Promise<void> {
-  if (!Notifications) return;
+  if (!Notifications || Platform.OS === "web") return;
 
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -22,14 +40,140 @@ export async function setupNotifications(): Promise<void> {
     }),
   });
 
-  const { status } = await Notifications.requestPermissionsAsync();
-  if (status === "granted" && Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("pressure-alerts", {
-      name: "Alertas de presión",
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-    });
+  // En Android 13+, el canal debe crearse antes de solicitar permisos o el push token.
+  await ensureAndroidAlertsChannel();
+}
+
+export async function getExpoPushToken(): Promise<string | null> {
+  if (!Notifications || Platform.OS === "web") return null;
+
+  if (!Device.isDevice) {
+    logger.warn("[Notifications] Push tokens solo están disponibles en dispositivos físicos.");
+    return null;
   }
+
+  try {
+    await ensureAndroidAlertsChannel();
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== "granted") {
+      logger.warn("[Notifications] Permiso de notificaciones denegado.");
+      return null;
+    }
+
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId ??
+      Constants.easConfig?.projectId;
+
+    const { data: expoPushToken } = await Notifications.getExpoPushTokenAsync(
+      projectId ? { projectId } : undefined,
+    );
+
+    return expoPushToken;
+  } catch (error) {
+    logger.warn("[Notifications] No se pudo obtener el Expo Push Token:", error);
+    return null;
+  }
+}
+
+export async function registerPushToken(): Promise<string | null> {
+  const token = await getExpoPushToken();
+  if (!token) return null;
+
+  const platform =
+    Platform.OS === "android" || Platform.OS === "ios"
+      ? Platform.OS
+      : undefined;
+
+  try {
+    await api.post("/notifications/push-token", { token, platform });
+    await SecureStore.setItemAsync(PUSH_TOKEN_STORAGE_KEY, token);
+    return token;
+  } catch (error) {
+    logger.warn("[Notifications] Error al registrar el push token en el backend:", error);
+    return null;
+  }
+}
+
+export async function unregisterPushToken(): Promise<void> {
+  if (Platform.OS === "web") return;
+
+  try {
+    const storedToken = await SecureStore.getItemAsync(PUSH_TOKEN_STORAGE_KEY);
+    const token = storedToken ?? (await getExpoPushToken());
+
+    if (token) {
+      await api.delete("/notifications/push-token", { data: { token } });
+    }
+  } catch (error) {
+    logger.warn("[Notifications] Error al eliminar el push token en el backend:", error);
+  } finally {
+    try {
+      await SecureStore.deleteItemAsync(PUSH_TOKEN_STORAGE_KEY);
+    } catch {
+      // Ignorar si ya no existe en SecureStore
+    }
+  }
+}
+
+export interface PressureAlertNotificationData {
+  type: "pressure_alert";
+  blowerId?: string;
+  blowerConfigId?: string;
+  psi?: number;
+  threshold?: number;
+  isAlert?: boolean;
+}
+
+function extractPressureAlertData(
+  data: Record<string, unknown> | undefined,
+): PressureAlertNotificationData | null {
+  if (!data || data.type !== "pressure_alert") return null;
+  return data as unknown as PressureAlertNotificationData;
+}
+
+export function subscribeToPressureAlertResponses(
+  onPressureAlert: (data: PressureAlertNotificationData) => void,
+): () => void {
+  if (!Notifications || Platform.OS === "web") {
+    return () => {};
+  }
+
+  let handledResponseId: string | null = null;
+
+  const handleResponse = (
+    response: import("expo-notifications").NotificationResponse | null,
+  ) => {
+    if (!response) return;
+    const responseId = response.notification.request.identifier;
+    if (handledResponseId === responseId) return;
+
+    const alertData = extractPressureAlertData(
+      response.notification.request.content.data as Record<string, unknown> | undefined,
+    );
+    if (alertData) {
+      handledResponseId = responseId;
+      onPressureAlert(alertData);
+    }
+  };
+
+  void Notifications.getLastNotificationResponseAsync()
+    .then(handleResponse)
+    .catch(() => {});
+
+  const subscription =
+    Notifications.addNotificationResponseReceivedListener(handleResponse);
+
+  return () => {
+    subscription.remove();
+  };
 }
 
 export async function sendNotification(
@@ -37,7 +181,7 @@ export async function sendNotification(
   body: string,
   data?: Record<string, unknown>,
 ): Promise<void> {
-  if (!Notifications) return;
+  if (!Notifications || Platform.OS === "web") return;
 
   await Notifications.scheduleNotificationAsync({
     content: {

@@ -1,7 +1,8 @@
 import { queryClient } from "@/core/api/query-client";
-import { onSessionExpired } from "@/core/api/session-events";
-import { useStorageState } from "@/core/hooks/useStorageState";
+import { onSessionExpired, onTokenRefreshed } from "@/core/api/session-events";
+import { setStorageItemAsync, useStorageState } from "@/core/hooks/useStorageState";
 import { logger } from "@/core/utils/logger";
+import { registerPushToken, unregisterPushToken } from "@/core/utils/notifications";
 import { loginService, logoutService, registerService } from "@/features/auth/services/auth.service";
 import {
   LoginPayload,
@@ -9,7 +10,7 @@ import {
 } from "@/features/auth/types/auth";
 import { updateProfile } from "@/features/users/services/user.service";
 import { UpdateProfilePayload, User } from "@/features/users/types/users";
-import { createContext, use, useEffect, type PropsWithChildren } from "react";
+import { createContext, use, useEffect, useRef, type PropsWithChildren } from "react";
 
 interface AuthContextType {
   signIn: (data: RegisterPayload) => Promise<void>;
@@ -35,17 +36,40 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [[isLoading, token], setToken] = useStorageState("accessToken");
   const [[, userRaw], setUser] = useStorageState("authUser");
   const [, setRefreshToken] = useStorageState("refreshToken");
-  
+  const pushTokenRegisteredRef = useRef(false);
+
   const user = userRaw ? JSON.parse(userRaw) : null;
 
   useEffect(() => {
-    return onSessionExpired(() => {
+    const unsubscribeExpired = onSessionExpired(() => {
+      pushTokenRegisteredRef.current = false;
       setToken(null);
       setUser(null);
       setRefreshToken(null);
       queryClient.clear();
     });
+
+    const unsubscribeRefreshed = onTokenRefreshed((newToken) => {
+      setToken(newToken);
+    });
+
+    return () => {
+      unsubscribeExpired();
+      unsubscribeRefreshed();
+    };
   }, [setToken, setUser, setRefreshToken]);
+
+  useEffect(() => {
+    if (!token) {
+      pushTokenRegisteredRef.current = false;
+      return;
+    }
+
+    if (pushTokenRegisteredRef.current) return;
+    pushTokenRegisteredRef.current = true;
+
+    void registerPushToken();
+  }, [token]);
 
   return (
     <AuthContext.Provider
@@ -54,38 +78,50 @@ export function SessionProvider({ children }: PropsWithChildren) {
           try {
             const response = await registerService(data);
             const { access_token, refresh_token, ...userData } = response;
-              
+
+            await Promise.all([
+              setStorageItemAsync("accessToken", access_token),
+              setStorageItemAsync("refreshToken", refresh_token),
+            ]);
+
             setToken(access_token);
             setRefreshToken(refresh_token);
             setUser(JSON.stringify(userData));
           } catch (error) {
-             logger.error('Error al registrarse', error);
-             throw error;
+            logger.error("Error al registrarse", error);
+            throw error;
           }
         },
         // Iniciar sesion
         login: async (data: LoginPayload) => {
           try {
             const response = await loginService(data);
-            const { access_token, refresh_token, ...userData} = response;
+            const { access_token, refresh_token, ...userData } = response;
+
+            await Promise.all([
+              setStorageItemAsync("accessToken", access_token),
+              setStorageItemAsync("refreshToken", refresh_token),
+            ]);
 
             setToken(access_token);
             setRefreshToken(refresh_token);
             setUser(JSON.stringify(userData));
           } catch (error) {
-            logger.error('Error al iniciar sesion', error);
+            logger.error("Error al iniciar sesion", error);
             throw error;
           }
         },
         // Cerrar sesion
         signOut: async () => {
           if (token) {
+            await unregisterPushToken();
             try {
               await logoutService();
             } catch {
               // limpiar local aunque el backend falle
             }
           }
+          pushTokenRegisteredRef.current = false;
           setToken(null);
           setUser(null);
           setRefreshToken(null);
@@ -97,7 +133,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
             const updatedUser = await updateProfile(data);
             setUser(JSON.stringify(updatedUser));
           } catch (error) {
-            logger.error('Error al actualizar el perfil', error);
+            logger.error("Error al actualizar el perfil", error);
             throw error;
           }
         },

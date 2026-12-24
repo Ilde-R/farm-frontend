@@ -3,7 +3,7 @@ import axios from 'axios';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
-import { emitSessionExpired } from './session-events';
+import { emitSessionExpired, emitTokenRefreshed } from './session-events';
 
 export const api = axios.create({
   baseURL: process.env.EXPO_PUBLIC_API_URL,
@@ -27,6 +27,70 @@ const processQueue = (error: any, token: string | null = null) => {
   });
   failedQueue = [];
 };
+
+/**
+ * Renueva el access token usando el refreshToken almacenado.
+ * Reutiliza la cola en curso si ya hay un refresh activo (evita race conditions
+ * entre peticiones HTTP y reconexiones WebSocket por código 4001).
+ */
+export async function refreshAccessToken(): Promise<string> {
+  if (isRefreshing) {
+    return new Promise((resolve, reject) => {
+      failedQueue.push({ resolve, reject });
+    });
+  }
+
+  isRefreshing = true;
+
+  try {
+    const refreshToken = await SecureStore.getItemAsync('refreshToken');
+    if (!refreshToken) throw new Error('No hay refresh token');
+
+    const response = await axios.post(`${api.defaults.baseURL}/auth/refresh`, {
+      refreshToken,
+    });
+
+    const newAccessToken: string = response.data.data.access_token;
+    const newRefreshToken: string = response.data.data.refresh_token;
+
+    await SecureStore.setItemAsync('accessToken', newAccessToken);
+    await SecureStore.setItemAsync('refreshToken', newRefreshToken);
+
+    emitTokenRefreshed(newAccessToken);
+    processQueue(null, newAccessToken);
+
+    return newAccessToken;
+  } catch (refreshError) {
+    processQueue(refreshError, null);
+
+    await SecureStore.deleteItemAsync('accessToken');
+    await SecureStore.deleteItemAsync('refreshToken');
+
+    emitSessionExpired();
+
+    if (!isAlertVisible) {
+      isAlertVisible = true;
+      Alert.alert(
+        'Sesión expirada',
+        'Tu sesión ha caducado. Por favor, inicia sesión nuevamente.',
+        [
+          {
+            text: 'Iniciar sesión',
+            onPress: () => {
+              isAlertVisible = false;
+              router.replace('/(auth)/login');
+            },
+          },
+        ],
+        { cancelable: false }
+      );
+    }
+
+    throw refreshError;
+  } finally {
+    isRefreshing = false;
+  }
+}
 
 api.interceptors.request.use(
   async (config) => {
@@ -57,68 +121,14 @@ api.interceptors.response.use(
       originalRequest.url?.includes('/auth/refresh');
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return api(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
 
       try {
-        const refreshToken = await SecureStore.getItemAsync('refreshToken');
-        if (!refreshToken) throw new Error('No hay refresh token');
-
-        const response = await axios.post(`${api.defaults.baseURL}/auth/refresh`, {
-          refreshToken: refreshToken,
-        });
-
-        const newAccessToken = response.data.data.access_token;
-        const newRefreshToken = response.data.data.refresh_token;
-
-        await SecureStore.setItemAsync('accessToken', newAccessToken);
-        await SecureStore.setItemAsync('refreshToken', newRefreshToken);
-
-        processQueue(null, newAccessToken);
-
+        const newAccessToken = await refreshAccessToken();
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(originalRequest);
       } catch (refreshError) {
-
-        processQueue(refreshError, null);
-
-        await SecureStore.deleteItemAsync('accessToken');
-        await SecureStore.deleteItemAsync('refreshToken');
-
-        emitSessionExpired();
-
-        if (!isAlertVisible) {
-          isAlertVisible = true;
-          Alert.alert(
-            'Sesión expirada',
-            'Tu sesión ha caducado. Por favor, inicia sesión nuevamente.',
-            [
-              {
-                text: 'Iniciar sesión',
-                onPress: () => {
-                  isAlertVisible = false;
-                  router.replace('/(auth)/login');
-                },
-              },
-            ],
-            { cancelable: false }
-          );
-        }
-
         return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
     }
 

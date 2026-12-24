@@ -58,7 +58,7 @@
       [
         "expo-notifications",
         {
-          "defaultChannel": "pressure-alerts"
+          "defaultChannel": "alerts"
         }
       ],
       [
@@ -89,7 +89,7 @@
       "checkAutomatically": "ON_LOAD"
     },
     "expo-notifications": {
-      "defaultChannel": "pressure-alerts"
+      "defaultChannel": "alerts"
     }
   }
 }

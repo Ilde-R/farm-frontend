@@ -3,7 +3,10 @@ import { ErrorBoundary } from "@/core/components/error-boundary";
 import { SplashScreenController } from "@/core/components/splash-screen-controller";
 import { ToastProvider } from "@/core/components/ui/toast";
 import { Colors } from "@/core/constants/theme";
-import { setupNotifications } from "@/core/utils/notifications";
+import {
+  setupNotifications,
+  subscribeToPressureAlertResponses,
+} from "@/core/utils/notifications";
 import { SocketProvider } from "@/features/aeration/contexts/AerationSocketContext";
 import { SessionProvider, useSession } from "@/features/auth/contexts/AuthContext";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -17,7 +20,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from "expo-router";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo } from "react";
 import { useColorScheme } from "react-native";
@@ -46,6 +49,13 @@ function RootNavigator() {
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(palette.background).catch(() => {});
   }, [palette.background]);
+
+  useEffect(() => {
+    if (!token) return;
+    return subscribeToPressureAlertResponses(() => {
+      router.push("/(app)/(tabs)/sensors");
+    });
+  }, [token]);
 
   return (
     <ThemeProvider value={navigationTheme}>

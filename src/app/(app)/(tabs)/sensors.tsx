@@ -4,6 +4,7 @@ import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
 import { getErrorMessage } from "@/core/utils/errors";
 import BlowerCard from "@/features/aeration/components/blower-card";
+import { DEFAULT_THRESHOLD_PSI } from "@/features/aeration/constants/aeration.constants";
 import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
 import {
   deleteAerationDeviceService,
@@ -22,9 +23,16 @@ interface BlowerDisplay {
   name: string;
   blowerConfigId: string;
   psi: number | null;
+  isOnline: boolean;
+  isAlert?: boolean;
+  lastReadingTime?: string | number | null;
   threshold: number;
-  firmwareVersion?: string;
+  scaleFactor?: number | null;
+  firmwareVersion?: string | null;
+  wifiRssi?: number | null;
+  uptimeMs?: number | null;
   saveIntervalSeconds?: number;
+  lastSaveAt?: string | null;
 }
 
 function BlowerCardSkeleton() {
@@ -78,6 +86,7 @@ export default function SensorsScreen() {
 
   const {
     latestReadings,
+    onlineDevices,
     thresholds,
     devices,
     devicesLoading,
@@ -123,20 +132,29 @@ export default function SensorsScreen() {
       })
       .map((d) => {
         const reading = latestReadings.get(d.blowerConfig.blowerId);
+        const isOnline =
+          onlineDevices.has(d.blowerConfig.blowerId) || reading !== undefined;
         return {
           blowerId: d.blowerConfig.blowerId,
           name: d.blowerConfig.name ?? d.blowerConfig.blowerId,
           blowerConfigId: d.blowerConfigId,
           psi: reading?.psi ?? null,
+          isOnline,
+          isAlert: reading?.isAlert,
+          lastReadingTime: reading?.deviceTime ?? reading?.receivedAt ?? null,
           threshold:
             thresholds.get(d.blowerConfig.blowerId) ??
             d.blowerConfig.currentThreshold ??
-            2.0,
-          firmwareVersion: d.blowerConfig.firmwareVersion,
+            DEFAULT_THRESHOLD_PSI,
+          scaleFactor: d.blowerConfig.scaleFactor ?? null,
+          firmwareVersion: d.blowerConfig.firmwareVersion ?? null,
+          wifiRssi: d.blowerConfig.wifiRssi ?? null,
+          uptimeMs: d.blowerConfig.uptimeMs ?? null,
           saveIntervalSeconds: d.blowerConfig.saveIntervalSeconds,
+          lastSaveAt: d.blowerConfig.lastSaveAt ?? null,
         };
       });
-  }, [devices, latestReadings, thresholds]);
+  }, [devices, latestReadings, onlineDevices, thresholds]);
 
   const handleSaveConfig = useCallback(
     async (blowerId: string, updates: UpdateAerationPayload) => {
@@ -215,9 +233,16 @@ export default function SensorsScreen() {
               blowerConfigId={b.blowerConfigId}
               name={b.name}
               psi={b.psi}
+              isOnline={b.isOnline}
+              isAlert={b.isAlert}
+              lastReadingTime={b.lastReadingTime}
               threshold={b.threshold}
+              scaleFactor={b.scaleFactor}
               firmwareVersion={b.firmwareVersion}
+              wifiRssi={b.wifiRssi}
+              uptimeMs={b.uptimeMs}
               saveIntervalSeconds={b.saveIntervalSeconds}
+              lastSaveAt={b.lastSaveAt}
               onSetThreshold={handleSetThreshold}
               onSaveConfig={handleSaveConfig}
               onDelete={handleDelete}

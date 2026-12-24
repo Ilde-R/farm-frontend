@@ -1,6 +1,6 @@
 import { useTheme } from "@/core/theme/use-theme";
 import { useCallback, useRef } from "react";
-import { PanResponder, View } from "react-native";
+import { type GestureResponderEvent, View } from "react-native";
 
 interface ThresholdSliderProps {
   value: number;
@@ -19,13 +19,8 @@ export default function ThresholdSlider({
 }: ThresholdSliderProps) {
   const theme = useTheme();
   const trackLayout = useRef({ x: 0, width: 0 });
+  const trackRef = useRef<View>(null);
   const latestValue = useRef(value);
-  latestValue.current = value;
-
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-  const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
 
   const clampAndRound = useCallback(
     (pageX: number) => {
@@ -33,40 +28,32 @@ export default function ThresholdSlider({
       if (width <= 0) return latestValue.current;
       const ratio = Math.min(Math.max((pageX - x) / width, 0), 1);
       const raw = min + ratio * (max - min);
-      return Math.round(raw * 10) / 10;
+      const rounded = Math.round(raw * 10) / 10;
+      return Math.min(Math.max(rounded, min), max);
     },
     [min, max],
   );
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e) => {
-        trackRef.current?.measureInWindow((x, _y, width) => {
-          trackLayout.current = { x, width };
-          const v = clampAndRound(e.nativeEvent.pageX);
-          latestValue.current = v;
-          onChangeRef.current(v);
-        });
-      },
-      onPanResponderMove: (_e, gestureState) => {
-        const { width } = trackLayout.current;
-        if (width <= 0) return;
-        const v = clampAndRound(gestureState.moveX);
-        latestValue.current = v;
-        onChangeRef.current(v);
-      },
-      onPanResponderRelease: () => {
-        onCompleteRef.current?.(latestValue.current);
-      },
-      onPanResponderTerminate: () => {
-      onCompleteRef.current?.(latestValue.current);
-      },
-    }),
-  ).current;
+  const handleGrant = (e: GestureResponderEvent) => {
+    const pageX = e.nativeEvent.pageX;
+    trackRef.current?.measureInWindow((x, _y, width) => {
+      trackLayout.current = { x, width };
+      const v = clampAndRound(pageX);
+      latestValue.current = v;
+      onChange(v);
+    });
+  };
 
-  const trackRef = useRef<View>(null);
+  const handleMove = (e: GestureResponderEvent) => {
+    if (trackLayout.current.width <= 0) return;
+    const v = clampAndRound(e.nativeEvent.pageX);
+    latestValue.current = v;
+    onChange(v);
+  };
+
+  const handleRelease = () => {
+    onComplete?.(latestValue.current);
+  };
 
   const pct = Math.min(
     Math.max(((value - min) / (max - min)) * 100, 0),
@@ -81,8 +68,13 @@ export default function ThresholdSlider({
           trackLayout.current = { x, width };
         });
       }}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={handleGrant}
+      onResponderMove={handleMove}
+      onResponderRelease={handleRelease}
+      onResponderTerminate={handleRelease}
       className="h-8 justify-center"
-      {...panResponder.panHandlers}
     >
       <View className="h-3 overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
         <View
