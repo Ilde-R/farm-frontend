@@ -10,7 +10,7 @@ export default function Card({ className, ...viewProps }: CardProps) {
   return (
     <View
       className={cn(
-        "rounded-2xl border border-border bg-backgroundElement p-4 dark:bg-backgroundElement-dark",
+        "rounded-2xl border border-border bg-backgroundElement p-4 dark:border-border-dark dark:bg-backgroundElement-dark",
         className,
       )}
       {...viewProps}

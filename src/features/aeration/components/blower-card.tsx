@@ -19,7 +19,6 @@ interface BlowerCardProps {
   isAlert?: boolean;
   lastReadingTime?: string | number | null;
   threshold: number;
-  scaleFactor?: number | null;
   firmwareVersion?: string | null;
   wifiRssi?: number | null;
   uptimeMs?: number | null;
@@ -156,7 +155,6 @@ export default memo(function BlowerCard({
   isAlert: isAlertProp,
   lastReadingTime,
   threshold,
-  scaleFactor,
   firmwareVersion,
   wifiRssi,
   uptimeMs,
@@ -454,14 +452,8 @@ export default memo(function BlowerCard({
         visible={selectingSave}
         currentValue={saveIntervalSeconds ?? 1800}
         threshold={threshold}
-        scaleFactor={scaleFactor}
         onSelect={(value) => { onSaveConfig?.(blowerId, { saveIntervalSeconds: value }); }}
         onSetThreshold={(value) => onSetThreshold(blowerId, value)}
-        onSetScaleFactor={
-          onSaveConfig
-            ? (value) => onSaveConfig(blowerId, { scaleFactor: value })
-            : undefined
-        }
         onClose={() => setSelectingSave(false)}
       />
     </View>

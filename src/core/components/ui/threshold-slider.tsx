@@ -79,7 +79,7 @@ export default function ThresholdSlider({
       <View className="h-3 overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
         <View
           style={{ width: `${pct}%` }}
-          className="h-full rounded-full bg-primary"
+          className="h-full rounded-full bg-primary dark:bg-primary-dark"
         />
       </View>
       <View

@@ -46,10 +46,10 @@ export default function TextField({
         className={cn(
           "flex-row items-center rounded-lg border bg-backgroundElement dark:bg-backgroundElement-dark",
           focused
-            ? "border-primary"
+            ? "border-primary dark:border-primary-dark"
             : error
-              ? "border-textError"
-              : "border-backgroundSelected dark:border-backgroundSelected-dark",
+              ? "border-textError dark:border-textError-dark"
+              : "border-border dark:border-border-dark",
         )}
       >
         <TextInput

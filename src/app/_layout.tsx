@@ -21,6 +21,7 @@ import {
 } from "@expo-google-fonts/inter";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo } from "react";
 import { useColorScheme } from "react-native";
@@ -59,6 +60,7 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme}>
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <Stack screenOptions={{ animation: "fade" }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
 

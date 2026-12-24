@@ -7,13 +7,15 @@ import { getErrorMessage } from "@/core/utils/errors";
 import { validateEmail, validateUsername } from "@/core/utils/validations";
 import { useSession } from "@/features/auth/contexts/AuthContext";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 
 type ViewMode = "view" | "edit";
 
 export default function ProfileScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const toast = useToast();
   const { user, signOut, updateUser } = useSession();
 
@@ -82,7 +84,7 @@ export default function ProfileScreen() {
   return (
     <ScreenLayout title="Perfil" isScrollable={true}>
       <View className="items-center pt-6">
-        <View className="mb-4 h-20 w-20 items-center justify-center rounded-full border border-primary/20 bg-primary/10">
+        <View className="mb-4 h-20 w-20 items-center justify-center rounded-full border border-primary/20 bg-primary/10 dark:border-primary-dark/25 dark:bg-primary-dark/15">
           <MaterialCommunityIcons name="account" size={40} color={theme.primary} />
         </View>
 
@@ -101,6 +103,42 @@ export default function ProfileScreen() {
               onPress={handleEdit}
               className="mb-3 mt-5 w-full"
             />
+
+            <View className="mb-4 mt-2 w-full">
+              <Text className="mb-2 px-1 text-xs font-semibold uppercase tracking-[1.2px] text-textSecondary dark:text-textSecondary-dark">
+                Ajustes técnicos
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Calibración de sensores"
+                activeOpacity={0.75}
+                onPress={() => router.push("/aerations/calibrate")}
+                className="flex-row items-center justify-between rounded-2xl border border-border bg-backgroundElement px-4 py-3.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+              >
+                <View className="flex-row items-center gap-3">
+                  <View className="h-9 w-9 items-center justify-center rounded-xl bg-backgroundSelected dark:bg-backgroundSelected-dark">
+                    <MaterialCommunityIcons
+                      name="tune"
+                      size={18}
+                      color={theme.primary}
+                    />
+                  </View>
+                  <View>
+                    <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                      Calibración de sensores
+                    </Text>
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      Factor de escala de sopladores
+                    </Text>
+                  </View>
+                </View>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
 
             <Button
               title="Cerrar sesión"

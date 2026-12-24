@@ -67,7 +67,7 @@ export default function ScreenLayout({
     <ScrollView
       style={style}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: 92 }}
       refreshControl={
         onRefresh ? (
           <RefreshControl

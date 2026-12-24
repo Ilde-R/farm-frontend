@@ -1,11 +1,8 @@
 import TextField from "@/core/components/ui/text-field";
 import ThresholdSlider from "@/core/components/ui/threshold-slider";
 import {
-  DEFAULT_SCALE_FACTOR,
   SAVE_INTERVAL_MAX_SECONDS,
   SAVE_INTERVAL_MIN_SECONDS,
-  SCALE_FACTOR_MAX,
-  SCALE_FACTOR_MIN,
   THRESHOLD_MAX_PSI,
   THRESHOLD_MIN_PSI,
 } from "@/features/aeration/constants/aeration.constants";
@@ -33,24 +30,20 @@ const SAVE_INTERVAL_OPTIONS = [
 interface SaveIntervalPickerProps {
   name: string;
   threshold: number;
-  scaleFactor?: number | null;
   visible: boolean;
   currentValue: number;
   onSelect: (value: number) => void;
   onSetThreshold?: (threshold: number) => void;
-  onSetScaleFactor?: (scaleFactor: number) => void;
   onClose: () => void;
 }
 
 export default function SaveIntervalPicker({
   name,
   threshold,
-  scaleFactor,
   visible,
   currentValue,
   onSelect,
   onSetThreshold,
-  onSetScaleFactor,
   onClose,
 }: SaveIntervalPickerProps) {
   const [prevVisible, setPrevVisible] = useState(visible);
@@ -60,10 +53,6 @@ export default function SaveIntervalPicker({
   const [editingThreshold, setEditingThreshold] = useState(() =>
     Math.min(Math.max(threshold, THRESHOLD_MIN_PSI), THRESHOLD_MAX_PSI),
   );
-  const [scaleInput, setScaleInput] = useState(
-    String(scaleFactor ?? DEFAULT_SCALE_FACTOR),
-  );
-  const [scaleError, setScaleError] = useState("");
 
   if (prevVisible !== visible) {
     setPrevVisible(visible);
@@ -71,8 +60,6 @@ export default function SaveIntervalPicker({
       setEditingThreshold(
         Math.min(Math.max(threshold, THRESHOLD_MIN_PSI), THRESHOLD_MAX_PSI),
       );
-      setScaleInput(String(scaleFactor ?? DEFAULT_SCALE_FACTOR));
-      setScaleError("");
     }
   }
 
@@ -103,28 +90,10 @@ export default function SaveIntervalPicker({
     onClose();
   }
 
-  function handleScaleFactorSave() {
-    const parsed = Number(scaleInput.replace(",", "."));
-    if (
-      !Number.isFinite(parsed) ||
-      parsed < SCALE_FACTOR_MIN ||
-      parsed > SCALE_FACTOR_MAX
-    ) {
-      setScaleError(
-        `El factor de escala debe estar entre ${SCALE_FACTOR_MIN} y ${SCALE_FACTOR_MAX}.`,
-      );
-      return;
-    }
-    setScaleError("");
-    onSetScaleFactor?.(Math.round(parsed * 100) / 100);
-    onClose();
-  }
-
   function handleClose() {
     setCustomMode(false);
     setCustomInput("");
     setCustomError("");
-    setScaleError("");
     onClose();
   }
 
@@ -269,40 +238,6 @@ export default function SaveIntervalPicker({
                     </Text>
                   </View>
                 </View>
-
-                {onSetScaleFactor && (
-                  <>
-                    <View className="my-4 border-t border-border dark:border-border-dark" />
-
-                    <View className="pb-2">
-                      <Text className="mb-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
-                        Factor de escala ({SCALE_FACTOR_MIN} – {SCALE_FACTOR_MAX})
-                      </Text>
-                      <View className="flex-row items-start gap-2.5">
-                        <TextField
-                          containerClassName="flex-1"
-                          placeholder="1.0"
-                          value={scaleInput}
-                          error={scaleError || undefined}
-                          onChangeText={(value) => {
-                            setScaleInput(value);
-                            if (scaleError) setScaleError("");
-                          }}
-                          keyboardType="decimal-pad"
-                        />
-                        <TouchableOpacity
-                          className="h-12 items-center justify-center rounded-xl bg-primary px-4"
-                          activeOpacity={0.8}
-                          onPress={handleScaleFactorSave}
-                        >
-                          <Text className="text-sm font-semibold text-white">
-                            Aplicar
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </>
-                )}
               </ScrollView>
             </View>
           </TouchableWithoutFeedback>

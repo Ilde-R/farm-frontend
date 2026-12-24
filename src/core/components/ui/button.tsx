@@ -28,17 +28,18 @@ interface ButtonProps extends Omit<TouchableOpacityProps, "className"> {
 }
 
 const CONTAINER_CLASSES: Record<ButtonVariant, string> = {
-  primary: "bg-primary",
-  secondary: "border border-border bg-backgroundElement dark:bg-backgroundElement-dark",
-  danger: "bg-danger",
+  primary: "bg-primary dark:bg-primary-dark",
+  secondary:
+    "border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark",
+  danger: "bg-danger dark:bg-danger-dark",
   dangerOutline: "border border-danger dark:border-danger-dark",
   ghost: "bg-transparent",
 };
 
 const TEXT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "text-primaryForeground",
+  primary: "text-primaryForeground dark:text-primaryForeground-dark",
   secondary: "text-text dark:text-text-dark",
-  danger: "text-primaryForeground",
+  danger: "text-primaryForeground dark:text-primaryForeground-dark",
   dangerOutline: "text-danger dark:text-danger-dark",
   ghost: "text-primary dark:text-primary-dark",
 };

@@ -27,7 +27,6 @@ interface BlowerDisplay {
   isAlert?: boolean;
   lastReadingTime?: string | number | null;
   threshold: number;
-  scaleFactor?: number | null;
   firmwareVersion?: string | null;
   wifiRssi?: number | null;
   uptimeMs?: number | null;
@@ -146,7 +145,6 @@ export default function SensorsScreen() {
             thresholds.get(d.blowerConfig.blowerId) ??
             d.blowerConfig.currentThreshold ??
             DEFAULT_THRESHOLD_PSI,
-          scaleFactor: d.blowerConfig.scaleFactor ?? null,
           firmwareVersion: d.blowerConfig.firmwareVersion ?? null,
           wifiRssi: d.blowerConfig.wifiRssi ?? null,
           uptimeMs: d.blowerConfig.uptimeMs ?? null,
@@ -237,7 +235,6 @@ export default function SensorsScreen() {
               isAlert={b.isAlert}
               lastReadingTime={b.lastReadingTime}
               threshold={b.threshold}
-              scaleFactor={b.scaleFactor}
               firmwareVersion={b.firmwareVersion}
               wifiRssi={b.wifiRssi}
               uptimeMs={b.uptimeMs}

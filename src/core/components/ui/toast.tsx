@@ -72,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           pointerEvents="none"
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
-          className="absolute left-4 right-4 flex-row items-center gap-3 rounded-2xl border border-border bg-backgroundElement px-4 py-3 shadow-lg dark:bg-backgroundElement-dark"
+          className="absolute left-4 right-4 flex-row items-center gap-3 rounded-2xl border border-border bg-backgroundElement px-4 py-3 shadow-lg dark:border-border-dark dark:bg-backgroundElement-dark"
           style={{ top: insets.top + 12 }}
         >
           <MaterialCommunityIcons name={TYPE_ICONS[type]} size={22} color={iconColor} />
