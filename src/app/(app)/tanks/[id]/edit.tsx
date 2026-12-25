@@ -24,13 +24,15 @@ import {
 import { MovementType, type TankMovement } from "@/features/tank-movements/types/tank-movement";
 import {
   getBatchLabel,
-  getLatestMovementDate,
   getMovementBatchForTank,
   getMovementBatchIdForTank,
 } from "@/features/tank-movements/utils/movement-batch";
 import DayPickerModal from "@/features/tanks/components/day-picker-modal";
 import MovementForm from "@/features/tanks/components/movement-form";
-import { TANK_STATUS_CONFIG } from "@/features/tanks/constants/tank.constants";
+import {
+  TANK_STATUS_CONFIG,
+  TANK_STATUS_LABELS,
+} from "@/features/tanks/constants/tank.constants";
 import {
   useDeleteTank,
   useTanks,
@@ -40,17 +42,39 @@ import { TankStatus } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
   Text,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
 } from "react-native";
 
+function formatDayHeading(date: Date): string {
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  if (date.toDateString() === today.toDateString()) return "Hoy";
+  if (date.toDateString() === yesterday.toDateString()) return "Ayer";
+
+  return date.toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
 export default function EditTankScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, action } = useLocalSearchParams<{ id?: string; action?: string }>();
   const router = useRouter();
   const theme = useTheme();
   const toast = useToast();
@@ -105,7 +129,6 @@ export default function EditTankScreen() {
 
   const daysInCulture = getDaysInCulture(tankBatch?.stockingDate);
 
-  // Tasa de supervivencia
   const survivalRate = useMemo(() => {
     if (
       activeTankBatch?.currentQuantity != null &&
@@ -128,9 +151,11 @@ export default function EditTankScreen() {
   const [overrideStatus, setOverrideStatus] = useState<TankStatus | null>(null);
   const status = overrideStatus ?? currentTank?.tankStatus ?? TankStatus.EMPTY;
 
-  const [showDailyForm, setShowDailyForm] = useState(false);
+  const [showMovementSheet, setShowMovementSheet] = useState(
+    () => action === "sowing" && status === TankStatus.EMPTY,
+  );
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -177,56 +202,54 @@ export default function EditTankScreen() {
     ).values(),
   ];
 
-  const latestMovementTime = movementDates.reduce(
-    (latest, date) => Math.max(latest, date.getTime()),
-    0,
-  );
-
-  const hasPickedDate = useRef(false);
-
   const selectedBatch = selectedBatchId
     ? tankBatches.find((batch) => batch.id === selectedBatchId) ?? null
     : null;
 
   function handleBatchSelect(batchId: string | null) {
     if (!id) return;
-
     setChosenBatch({ tankId: id, batchId });
+    setSelectedDate(null);
     setShowBatchPicker(false);
-    hasPickedDate.current = false;
-
-    const scopedMovements = batchId
-      ? [...movementsById.values()].filter(
-          (movement) =>
-            getMovementBatchIdForTank(movement, id) === batchId,
-        )
-      : [...movementsById.values()];
-    const latest = getLatestMovementDate(scopedMovements);
-
-    if (latest) setSelectedDate(latest);
   }
 
-  useEffect(() => {
-    if (hasPickedDate.current || latestMovementTime === 0) return;
-    setSelectedDate((current) =>
-      current.getTime() === latestMovementTime ? current : new Date(latestMovementTime),
-    );
-  }, [latestMovementTime]);
+  const filteredMovements = useMemo(() => {
+    const base = selectedDate
+      ? scopeMovements.filter((movement) => {
+          const movementDate = new Date(movement.movementDate);
+          return (
+            movementDate.getFullYear() === selectedDate.getFullYear() &&
+            movementDate.getMonth() === selectedDate.getMonth() &&
+            movementDate.getDate() === selectedDate.getDate()
+          );
+        })
+      : scopeMovements;
 
-  const selectedDateMovements = scopeMovements
-    .filter((movement) => {
-      const movementDate = new Date(movement.movementDate);
-      return (
-        movementDate.getFullYear() === selectedDate.getFullYear() &&
-        movementDate.getMonth() === selectedDate.getMonth() &&
-        movementDate.getDate() === selectedDate.getDate()
-      );
-    })
-    .sort(
+    return [...base].sort(
       (first, second) =>
         new Date(second.movementDate).getTime() -
         new Date(first.movementDate).getTime(),
     );
+  }, [scopeMovements, selectedDate]);
+
+  const groupedMovements = useMemo(() => {
+    const groups: { key: string; heading: string; items: TankMovement[] }[] = [];
+    const byKey = new Map<string, { key: string; heading: string; items: TankMovement[] }>();
+
+    for (const movement of filteredMovements) {
+      const date = new Date(movement.movementDate);
+      const key = date.toDateString();
+      let group = byKey.get(key);
+      if (!group) {
+        group = { key, heading: formatDayHeading(date), items: [] };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      group.items.push(movement);
+    }
+
+    return groups;
+  }, [filteredMovements]);
 
   function getMovementLabel(movement: TankMovement) {
     switch (movement.movementType) {
@@ -244,10 +267,10 @@ export default function EditTankScreen() {
   function getMovementDescription(movement: TankMovement) {
     if (movement.movementType === MovementType.TRANSFER) {
       if (movement.sourceTankId === currentTank?.id && movement.destinationTank) {
-        return `Destino: Tanque ${movement.destinationTank.tankNumber}`;
+        return `Destino: Tanque ${String(movement.destinationTank.tankNumber).padStart(2, "0")}`;
       }
       if (movement.sourceTank) {
-        return `Origen: Tanque ${movement.sourceTank.tankNumber}`;
+        return `Origen: Tanque ${String(movement.sourceTank.tankNumber).padStart(2, "0")}`;
       }
     }
     if (movement.notes?.trim()) return movement.notes;
@@ -256,19 +279,8 @@ export default function EditTankScreen() {
     return "Traslado registrado";
   }
 
-  async function handleStatusChange(nextStatus: TankStatus) {
-    if (!id) {
-      toast.show({ message: "No se encontró el ID del tanque.", type: "error" });
-      return;
-    }
-
-    if (!currentTank) {
-      toast.show({
-        message: "Los datos del tanque aún no se han cargado. Espera un momento.",
-        type: "error",
-      });
-      return;
-    }
+  async function applyStatusChange(nextStatus: TankStatus) {
+    if (!id || !currentTank) return;
 
     const previousStatus = currentTank.tankStatus;
     setOverrideStatus(nextStatus);
@@ -285,6 +297,30 @@ export default function EditTankScreen() {
     } finally {
       setIsSavingStatus(false);
     }
+  }
+
+  function requestStatusChange(nextStatus: TankStatus) {
+    if (!id || !currentTank || nextStatus === status) return;
+
+    if (status === TankStatus.ACTIVE && activeTankBatch) {
+      Alert.alert(
+        "Cambiar estado del tanque",
+        `Este tanque tiene un lote activo (${activeTankBatch.currentQuantity.toLocaleString("es-MX")} org.). ¿Seguro que deseas cambiarlo a "${TANK_STATUS_LABELS[nextStatus]}"?`,
+        [
+          { text: "Cancelar", style: "cancel" },
+          {
+            text: "Cambiar",
+            style: "destructive",
+            onPress: () => {
+              void applyStatusChange(nextStatus);
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    void applyStatusChange(nextStatus);
   }
 
   async function handleDeleteTank() {
@@ -369,18 +405,19 @@ export default function EditTankScreen() {
 
   const isActive = status === TankStatus.ACTIVE;
   const isMaintenance = status === TankStatus.MAINTENANCE;
+  const canRegisterMovement = !isMaintenance;
 
   const statusColor = isActive
     ? theme.success
     : isMaintenance
-    ? theme.warning
-    : theme.textTertiary;
+      ? theme.warning
+      : theme.textTertiary;
 
   const statusBg = isActive
     ? theme.success + "14"
     : isMaintenance
-    ? theme.warning + "14"
-    : theme.backgroundSelected;
+      ? theme.warning + "14"
+      : theme.backgroundSelected;
 
   return (
     <>
@@ -392,104 +429,165 @@ export default function EditTankScreen() {
         onRefresh={handleRefresh}
       >
         <View>
-          <View className="mb-3 rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-            <View className="flex-row items-center justify-between gap-2">
-              {isActive ? (
-                <View className="shrink flex-row items-baseline gap-1.5">
-                  <Text className="text-2xl font-bold tracking-tight text-text dark:text-text-dark">
-                    {activeTankBatch?.currentQuantity != null
-                      ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
-                      : "--"}
-                  </Text>
-                  <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                    organismos
+          {/* ── Resumen principal del tanque ── */}
+          <View className="mb-3 overflow-hidden rounded-2xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark">
+            <View
+              style={{
+                backgroundColor: isActive
+                  ? survivalRate !== null && survivalRate < 80
+                    ? theme.warning
+                    : theme.success
+                  : isMaintenance
+                    ? theme.warning
+                    : theme.border,
+                height: 3,
+              }}
+            />
+
+            <View className="px-4 py-3.5">
+              <View className="flex-row items-center justify-between gap-2">
+                {isActive ? (
+                  <View className="shrink flex-row items-baseline gap-1.5">
+                    <Text className="text-3xl font-bold tracking-tight text-text dark:text-text-dark">
+                      {activeTankBatch?.currentQuantity != null
+                        ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
+                        : "--"}
+                    </Text>
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      organismos
+                    </Text>
+                  </View>
+                ) : (
+                  <View>
+                    <Text className="text-base font-bold text-text dark:text-text-dark">
+                      {isMaintenance ? "En mantenimiento" : "Disponible para siembra"}
+                    </Text>
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      {isMaintenance
+                        ? "Cambia el estado cuando termine la revisión"
+                        : "Sin lote activo actualmente"}
+                    </Text>
+                  </View>
+                )}
+
+                <View
+                  style={{ backgroundColor: statusBg }}
+                  className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1"
+                >
+                  <View
+                    style={{ backgroundColor: statusColor }}
+                    className="h-1.5 w-1.5 rounded-full"
+                  />
+                  <Text
+                    style={{ color: statusColor }}
+                    className="text-xs font-semibold"
+                  >
+                    {statusConfig.label}
                   </Text>
                 </View>
-              ) : (
-                <Text className="shrink text-sm font-semibold text-textSecondary dark:text-textSecondary-dark">
-                  {isMaintenance ? "En mantenimiento" : "Disponible"}
-                </Text>
+              </View>
+
+              {isActive && (
+                <>
+                  {survivalRate != null && (
+                    <View className="mt-3">
+                      <View className="mb-1 flex-row items-center justify-between">
+                        <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                          Supervivencia del lote
+                        </Text>
+                        <Text
+                          style={{
+                            color: survivalRate >= 80 ? theme.success : theme.warning,
+                          }}
+                          className="text-[11px] font-bold"
+                        >
+                          {survivalRate}%
+                        </Text>
+                      </View>
+                      <View className="h-1.5 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
+                        <View
+                          style={{
+                            width: `${survivalRate}%`,
+                            backgroundColor:
+                              survivalRate >= 80 ? theme.success : theme.warning,
+                          }}
+                          className="h-full rounded-full"
+                        />
+                      </View>
+                    </View>
+                  )}
+
+                  <View className="mt-3 flex-row items-center gap-4 border-t border-border/60 pt-2.5 dark:border-border-dark/60">
+                    {daysInCulture != null && (
+                      <View className="flex-row items-center gap-1">
+                        <MaterialCommunityIcons
+                          name="clock-outline"
+                          size={13}
+                          color={theme.textTertiary}
+                        />
+                        <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                          Cultivo:{" "}
+                          <Text className="font-semibold text-text dark:text-text-dark">
+                            {daysInCulture} {daysInCulture === 1 ? "día" : "días"}
+                          </Text>
+                        </Text>
+                      </View>
+                    )}
+                    {stockingDate && (
+                      <View className="flex-row items-center gap-1">
+                        <MaterialCommunityIcons
+                          name="calendar-outline"
+                          size={13}
+                          color={theme.textTertiary}
+                        />
+                        <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                          {stockingDate}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </>
               )}
-
-              <View
-                style={{ backgroundColor: statusBg }}
-                className="flex-row items-center gap-1 rounded-full px-2 py-0.5"
-              >
-                <View
-                  style={{ backgroundColor: statusColor }}
-                  className="h-1.5 w-1.5 rounded-full"
-                />
-                <Text
-                  style={{ color: statusColor }}
-                  className="text-[11px] font-semibold"
-                >
-                  {statusConfig.label}
-                </Text>
-              </View>
             </View>
-
-            {isActive && (
-              <View className="mt-1.5 flex-row flex-wrap items-center gap-2">
-                {survivalRate != null && (
-                  <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                    Supervivencia{" "}
-                    <Text className="font-semibold text-text dark:text-text-dark">
-                      {survivalRate}%
-                    </Text>
-                  </Text>
-                )}
-                {daysInCulture != null && (
-                  <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                    Cultivo{" "}
-                    <Text className="font-semibold text-text dark:text-text-dark">
-                      {daysInCulture} d
-                    </Text>
-                  </Text>
-                )}
-                {stockingDate && (
-                  <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
-                    Siembra {stockingDate}
-                  </Text>
-                )}
-              </View>
-            )}
           </View>
 
-          {/* Acciones */}
-          <View className="mb-3 flex-row gap-2">
-            {/* Botón Principal: Registrar movimiento / Iniciar Siembra */}
+          {/* ── Acciones principales ── */}
+          <View className="mb-4 flex-row gap-2">
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={() => setShowDailyForm((isOpen) => !isOpen)}
-              className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 ${
-                showDailyForm
-                  ? "border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark"
-                  : "bg-primary"
+              disabled={!canRegisterMovement}
+              onPress={() => setShowMovementSheet(true)}
+              className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-3 py-3 ${
+                canRegisterMovement
+                  ? "bg-primary dark:bg-primary-dark"
+                  : "border border-border bg-backgroundSelected opacity-60 dark:border-border-dark dark:bg-backgroundSelected-dark"
               }`}
             >
               <MaterialCommunityIcons
                 name={
-                  showDailyForm
-                    ? "close"
+                  isMaintenance
+                    ? "wrench-outline"
                     : statusConfig.form === "sowing"
-                    ? "sprout"
-                    : "plus"
+                      ? "sprout"
+                      : "plus"
                 }
                 size={16}
-                color={showDailyForm ? theme.text : theme.primaryForeground}
+                color={
+                  canRegisterMovement ? theme.primaryForeground : theme.textSecondary
+                }
               />
               <Text
                 className={`text-xs font-bold ${
-                  showDailyForm
-                    ? "text-text dark:text-text-dark"
-                    : "text-white"
+                  canRegisterMovement
+                    ? "text-primaryForeground dark:text-primaryForeground-dark"
+                    : "text-textSecondary dark:text-textSecondary-dark"
                 }`}
               >
-                {showDailyForm
-                  ? "Cerrar"
+                {isMaintenance
+                  ? "En mantenimiento"
                   : statusConfig.form === "sowing"
-                  ? "Iniciar siembra"
-                  : "Registrar evento"}
+                    ? "Iniciar siembra"
+                    : "Registrar evento"}
               </Text>
             </TouchableOpacity>
 
@@ -501,7 +599,7 @@ export default function EditTankScreen() {
                   params: { id: String(currentTank.id) },
                 })
               }
-              className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+              className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-backgroundElement px-3 py-3 dark:border-border-dark dark:bg-backgroundElement-dark"
             >
               <MaterialCommunityIcons
                 name="map-marker-path"
@@ -509,112 +607,19 @@ export default function EditTankScreen() {
                 color={theme.primary}
               />
               <Text className="text-xs font-bold text-text dark:text-text-dark">
-                Mapa
+                Mapa de traslados
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Formulario */}
-          {showDailyForm && (
-            <View className="mb-3">
-              <MovementForm
-                formType={statusConfig.form as "sowing" | "daily"}
-                tankId={currentTank.id}
-                maxQuantity={activeTankBatch?.currentQuantity}
-                availableTanks={tanks.filter((tank) => tank.id !== currentTank.id)}
-                onSave={async (movementData) => {
-                  if (movementData.type === "Siembra") {
-                    try {
-                      await createBatch({
-                        tankId: movementData.tankId,
-                        initialQuantity: movementData.initialQuantity,
-                        stockingDate: movementData.stockingDate,
-                      });
-                      await fetchTanks();
-                      setShowDailyForm(false);
-                      toast.show({
-                        message: "La siembra se inició correctamente.",
-                        type: "success",
-                      });
-                    } catch (error) {
-                      toast.show({
-                        message: getErrorMessage(error, "No se pudo iniciar la siembra."),
-                        type: "error",
-                      });
-                    }
-                    return;
-                  }
-
-                  if (!activeTankBatch) {
-                    toast.show({
-                      message: "Este tanque no tiene un lote activo para registrar movimientos.",
-                      type: "error",
-                    });
-                    return;
-                  }
-
-                  try {
-                    if (movementData.type === MovementType.TRANSFER) {
-                      await createTankMovementTransfer({
-                        batchId: activeTankBatch.id,
-                        destinationTankId: movementData.destinationTankId,
-                        quantity: movementData.quantity,
-                        movementDate: movementData.movementDate,
-                        notes: movementData.notes,
-                      });
-                    } else {
-                      await createTankMovementOutflows({
-                        batchId: activeTankBatch.id,
-                        movementType: movementData.type,
-                        quantity: movementData.quantity,
-                        movementDate: movementData.movementDate,
-                        notes: movementData.notes,
-                      });
-                    }
-
-                    setShowDailyForm(false);
-                    let refreshFailed = false;
-                    try {
-                      await Promise.all([
-                        fetchBatches(),
-                        fetchTanks(),
-                        fetchTankMovements(),
-                      ]);
-                    } catch (refreshError) {
-                      refreshFailed = true;
-                      logger.error("Error al actualizar datos después del movimiento:", refreshError);
-                    }
-                    if (refreshFailed) {
-                      toast.show({
-                        message:
-                          "El movimiento se guardó, pero no se pudieron actualizar los datos de la pantalla.",
-                        type: "info",
-                      });
-                    } else {
-                      toast.show({
-                        message: "El movimiento se registró correctamente.",
-                        type: "success",
-                      });
-                    }
-                  } catch (error) {
-                    toast.show({
-                      message: getErrorMessage(error, "No se pudo registrar el movimiento."),
-                      type: "error",
-                    });
-                  }
-                }}
-              />
-            </View>
-          )}
-
-          {/* Estado */}
-          <View className="mb-3">
+          {/* ── Estado operativo ── */}
+          <View className="mb-4">
             <View className="mb-1.5 flex-row items-center justify-between">
               <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-                Estado
+                Estado del tanque
               </Text>
               {isSavingStatus && (
-                <Text className="text-[11px] font-medium text-primary">
+                <Text className="text-[11px] font-medium text-primary dark:text-primary-dark">
                   Guardando...
                 </Text>
               )}
@@ -631,15 +636,15 @@ export default function EditTankScreen() {
                   <TouchableOpacity
                     key={opt.value}
                     disabled={isSavingStatus}
-                    onPress={() => void handleStatusChange(opt.value)}
-                    className={`flex-1 items-center justify-center rounded-md py-1.5 ${
+                    onPress={() => requestStatusChange(opt.value)}
+                    className={`flex-1 items-center justify-center rounded-lg py-2 ${
                       isSelected
                         ? "bg-backgroundSelected dark:bg-backgroundSelected-dark"
                         : "bg-transparent"
                     }`}
                   >
                     <Text
-                      className={`text-[11px] ${
+                      className={`text-xs ${
                         isSelected
                           ? "font-bold text-text dark:text-text-dark"
                           : "font-medium text-textSecondary dark:text-textSecondary-dark"
@@ -653,183 +658,237 @@ export default function EditTankScreen() {
             </View>
           </View>
 
-          {/* Lotes */}
-          <View className="mb-3">
+          {/* ── Acceso a Lotes ── */}
+          <View className="mb-4">
             <TouchableOpacity
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               onPress={() => router.push(`/tanks/${id}/batches`)}
-              className="flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+              className="flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3.5 py-3 dark:border-border-dark dark:bg-backgroundElement-dark"
             >
-              <View className="flex-row items-center gap-2">
-                <MaterialCommunityIcons
-                  name="format-list-bulleted"
-                  size={16}
-                  color={theme.primary}
-                />
-                <Text className="text-xs font-semibold text-text dark:text-text-dark">
-                  Lotes
-                </Text>
+              <View className="flex-row items-center gap-2.5">
+                <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10 dark:bg-primary-dark/15">
+                  <MaterialCommunityIcons
+                    name="format-list-bulleted"
+                    size={16}
+                    color={theme.primary}
+                  />
+                </View>
+                <View>
+                  <Text className="text-xs font-bold text-text dark:text-text-dark">
+                    Historial de lotes
+                  </Text>
+                  <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                    Ver siembras activas y cosechadas
+                  </Text>
+                </View>
               </View>
 
-              <View className="flex-row items-center gap-1">
+              <View className="flex-row items-center gap-1.5">
                 <View className="rounded-full bg-backgroundSelected px-2 py-0.5 dark:bg-backgroundSelected-dark">
-                  <Text className="text-[10px] font-bold text-textSecondary dark:text-textSecondary-dark">
+                  <Text className="text-[11px] font-bold text-textSecondary dark:text-textSecondary-dark">
                     {tankBatches.length}
                   </Text>
                 </View>
                 <MaterialCommunityIcons
                   name="chevron-right"
-                  size={16}
+                  size={18}
                   color={theme.textTertiary}
                 />
               </View>
             </TouchableOpacity>
           </View>
 
-          {/* Historial */}
-          <View className="mb-4">
-            <View className="mb-1.5 flex-row items-center justify-between">
+          {/* ── Historial de movimientos (agrupado por fecha) ── */}
+          <View className="mb-5">
+            <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-                Movimientos
+                Movimientos {selectedDate ? "del día" : "recientes"}
               </Text>
 
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Cambiar fecha de movimientos"
-                onPress={() => setShowDatePicker(true)}
-                className="flex-row items-center gap-1 rounded-md border border-border bg-backgroundElement px-2 py-0.5 dark:border-border-dark dark:bg-backgroundElement-dark"
-              >
-                <MaterialCommunityIcons
-                  name="calendar-range"
-                  size={13}
-                  color={theme.primary}
-                />
-                <Text className="text-[11px] font-semibold text-text dark:text-text-dark">
-                  {selectedDate.toLocaleDateString("es-MX", {
-                    day: "numeric",
-                    month: "short",
-                  })}
-                </Text>
-                <MaterialCommunityIcons
-                  name="chevron-down"
-                  size={13}
-                  color={theme.textSecondary}
-                />
-              </TouchableOpacity>
+              <View className="flex-row items-center gap-1.5">
+                {selectedDate && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver todos los días"
+                    onPress={() => setSelectedDate(null)}
+                    className="rounded-lg bg-primary/10 px-2 py-1 dark:bg-primary-dark/15"
+                  >
+                    <Text className="text-[11px] font-semibold text-primary dark:text-primary-dark">
+                      Ver todos
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Filtrar movimientos por fecha"
+                  onPress={() => setShowDatePicker(true)}
+                  className="flex-row items-center gap-1 rounded-lg border border-border bg-backgroundElement px-2.5 py-1 dark:border-border-dark dark:bg-backgroundElement-dark"
+                >
+                  <MaterialCommunityIcons
+                    name="calendar-range"
+                    size={13}
+                    color={theme.primary}
+                  />
+                  <Text className="text-[11px] font-semibold text-text dark:text-text-dark">
+                    {selectedDate
+                      ? selectedDate.toLocaleDateString("es-MX", {
+                          day: "numeric",
+                          month: "short",
+                        })
+                      : "Filtrar fecha"}
+                  </Text>
+                  <MaterialCommunityIcons
+                    name="chevron-down"
+                    size={13}
+                    color={theme.textSecondary}
+                  />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Cambiar lote del historial"
               onPress={() => setShowBatchPicker(true)}
-              className="mb-1.5 flex-row items-center justify-between rounded-md border border-border bg-backgroundElement px-2 py-1 dark:border-border-dark dark:bg-backgroundElement-dark"
+              className="mb-2 flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3 py-2 dark:border-border-dark dark:bg-backgroundElement-dark"
             >
-              <View className="flex-1 flex-row items-center gap-1.5">
+              <View className="flex-1 flex-row items-center gap-2">
                 <MaterialCommunityIcons
                   name="layers-outline"
-                  size={13}
+                  size={14}
                   color={theme.primary}
                 />
                 <Text
                   numberOfLines={1}
-                  className="flex-1 text-[11px] font-semibold text-text dark:text-text-dark"
+                  className="flex-1 text-xs font-semibold text-text dark:text-text-dark"
                 >
                   {selectedBatch ? getBatchLabel(selectedBatch) : "Histórico completo"}
                 </Text>
               </View>
               <MaterialCommunityIcons
                 name="chevron-down"
-                size={13}
+                size={15}
                 color={theme.textSecondary}
               />
             </TouchableOpacity>
 
-            <View className="rounded-xl border border-border bg-backgroundElement px-3 py-1 dark:border-border-dark dark:bg-backgroundElement-dark">
+            <View className="rounded-2xl border border-border bg-backgroundElement px-3.5 py-1.5 dark:border-border-dark dark:bg-backgroundElement-dark">
               {isMovementLoading ? (
-                <ActivityIndicator className="py-4" size="small" color={theme.primary} />
-              ) : selectedDateMovements.length === 0 ? (
-                <View className="items-center justify-center py-4">
+                <ActivityIndicator className="py-5" size="small" color={theme.primary} />
+              ) : groupedMovements.length === 0 ? (
+                <View className="items-center justify-center py-6">
                   <MaterialCommunityIcons
                     name="calendar-blank-outline"
-                    size={22}
+                    size={24}
                     color={theme.textTertiary}
                   />
-                  <Text className="mt-1 text-center text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                    {selectedBatchId
-                      ? "Sin movimientos para este lote."
-                      : "Sin movimientos este día."}
+                  <Text className="mt-1.5 text-center text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+                    {selectedDate
+                      ? "Sin movimientos en esta fecha."
+                      : selectedBatchId
+                        ? "Este lote aún no tiene movimientos."
+                        : "Este tanque aún no tiene movimientos."}
                   </Text>
-                  <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark text-center">
-                    Toca la fecha para ver otros días.
-                  </Text>
+                  {selectedDate && (
+                    <TouchableOpacity
+                      onPress={() => setSelectedDate(null)}
+                      className="mt-2"
+                    >
+                      <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                        Mostrar todos los recientes
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               ) : (
-                selectedDateMovements.map((movement, index) => {
-                  const isTransfer = movement.movementType === MovementType.TRANSFER;
-                  const isSale = movement.movementType === MovementType.SALE;
-
-                  const iconColor = isTransfer
-                    ? theme.success
-                    : isSale
-                    ? theme.info
-                    : theme.danger;
-
-                  const iconName = isTransfer
-                    ? "swap-horizontal"
-                    : isSale
-                    ? "cart-outline"
-                    : "skull-outline";
-
-                  return (
+                groupedMovements.map((group, groupIndex) => (
+                  <View key={group.key} className={groupIndex > 0 ? "mt-2" : undefined}>
                     <View
-                      key={movement.id}
-                      className={`flex-row items-start py-2 ${
-                        index > 0 ? "border-t border-border/50 dark:border-border-dark/50" : ""
+                      className={`py-1.5 ${
+                        groupIndex > 0
+                          ? "border-t border-border/60 pt-2.5 dark:border-border-dark/60"
+                          : ""
                       }`}
                     >
-                      <View
-                        style={{ backgroundColor: iconColor + "18" }}
-                        className="mr-2.5 h-7 w-7 items-center justify-center rounded-md"
-                      >
-                        <MaterialCommunityIcons
-                          name={iconName}
-                          size={15}
-                          color={iconColor}
-                        />
-                      </View>
-
-                      <View className="flex-1">
-                        <View className="flex-row items-center justify-between">
-                          <Text className="text-[11px] font-bold text-text dark:text-text-dark">
-                            {getMovementLabel(movement)}
-                          </Text>
-                          <Text className="text-[11px] font-bold text-text dark:text-text-dark">
-                            {movement.quantity.toLocaleString("es-MX")} org.
-                          </Text>
-                        </View>
-
-                        <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
-                          {getMovementDescription(movement)}
-                          {selectedBatchId === null
-                            ? ` · ${getBatchLabel(
-                                getMovementBatchForTank(movement, id),
-                              )}`
-                            : ""}
-                          {" · "}
-                          {new Date(movement.movementDate).toLocaleTimeString("es-MX", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </Text>
-                      </View>
+                      <Text className="text-[10px] font-bold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+                        {group.heading}
+                      </Text>
                     </View>
-                  );
-                })
+
+                    {group.items.map((movement, index) => {
+                      const isTransfer = movement.movementType === MovementType.TRANSFER;
+                      const isSale = movement.movementType === MovementType.SALE;
+
+                      const iconColor = isTransfer
+                        ? theme.success
+                        : isSale
+                          ? theme.info
+                          : theme.danger;
+
+                      const iconName = isTransfer
+                        ? "swap-horizontal"
+                        : isSale
+                          ? "cart-outline"
+                          : "skull-outline";
+
+                      return (
+                        <View
+                          key={movement.id}
+                          className={`flex-row items-start py-2.5 ${
+                            index > 0
+                              ? "border-t border-border/40 dark:border-border-dark/40"
+                              : ""
+                          }`}
+                        >
+                          <View
+                            style={{ backgroundColor: iconColor + "18" }}
+                            className="mr-2.5 h-8 w-8 items-center justify-center rounded-lg"
+                          >
+                            <MaterialCommunityIcons
+                              name={iconName}
+                              size={16}
+                              color={iconColor}
+                            />
+                          </View>
+
+                          <View className="flex-1">
+                            <View className="flex-row items-center justify-between gap-2">
+                              <Text className="text-xs font-bold text-text dark:text-text-dark">
+                                {getMovementLabel(movement)}
+                              </Text>
+                              <Text className="text-xs font-bold text-text dark:text-text-dark">
+                                {movement.quantity.toLocaleString("es-MX")} org.
+                              </Text>
+                            </View>
+
+                            <Text className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                              {getMovementDescription(movement)}
+                              {selectedBatchId === null
+                                ? ` · ${getBatchLabel(
+                                    getMovementBatchForTank(movement, id),
+                                  )}`
+                                : ""}
+                              {" · "}
+                              {new Date(movement.movementDate).toLocaleTimeString(
+                                "es-MX",
+                                {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                },
+                              )}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))
               )}
             </View>
           </View>
 
-          <View className="mb-2">
+          <View className="mb-2 border-t border-border/60 pt-4 dark:border-border-dark/60">
             <Button
               title="Eliminar estanque"
               variant="dangerOutline"
@@ -849,6 +908,165 @@ export default function EditTankScreen() {
         </View>
       </ScreenLayout>
 
+      {/* ── Bottom Sheet para Siembra / Eventos diarios ── */}
+      <Modal
+        visible={showMovementSheet}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowMovementSheet(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          className="flex-1"
+        >
+          <View className="flex-1 justify-end bg-black/50">
+            <Pressable
+              className="absolute inset-0"
+              onPress={() => setShowMovementSheet(false)}
+            />
+
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+              <View className="max-h-[90%] rounded-t-3xl bg-backgroundElement px-5 pb-8 pt-3 dark:bg-backgroundElement-dark">
+                <View className="mb-3 items-center">
+                  <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+                </View>
+
+                <View className="mb-4 flex-row items-center justify-between">
+                  <View>
+                    <Text className="text-lg font-bold text-text dark:text-text-dark">
+                      {statusConfig.form === "sowing"
+                        ? "Iniciar siembra"
+                        : "Registrar evento"}
+                    </Text>
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      Tanque {String(currentTank.tankNumber).padStart(2, "0")}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Cerrar formulario"
+                    onPress={() => setShowMovementSheet(false)}
+                    hitSlop={8}
+                    className="h-9 w-9 items-center justify-center rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark"
+                  >
+                    <MaterialCommunityIcons
+                      name="close"
+                      size={20}
+                      color={theme.textSecondary}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <MovementForm
+                    embedded
+                    formType={statusConfig.form as "sowing" | "daily"}
+                    tankId={currentTank.id}
+                    maxQuantity={activeTankBatch?.currentQuantity}
+                    availableTanks={tanks.filter((tank) => tank.id !== currentTank.id)}
+                    onSave={async (movementData) => {
+                      if (movementData.type === "Siembra") {
+                        try {
+                          await createBatch({
+                            tankId: movementData.tankId,
+                            initialQuantity: movementData.initialQuantity,
+                            stockingDate: movementData.stockingDate,
+                          });
+                          await fetchTanks();
+                          setShowMovementSheet(false);
+                          toast.show({
+                            message: "La siembra se inició correctamente.",
+                            type: "success",
+                          });
+                        } catch (error) {
+                          toast.show({
+                            message: getErrorMessage(
+                              error,
+                              "No se pudo iniciar la siembra.",
+                            ),
+                            type: "error",
+                          });
+                        }
+                        return;
+                      }
+
+                      if (!activeTankBatch) {
+                        toast.show({
+                          message:
+                            "Este tanque no tiene un lote activo para registrar movimientos.",
+                          type: "error",
+                        });
+                        return;
+                      }
+
+                      try {
+                        if (movementData.type === MovementType.TRANSFER) {
+                          await createTankMovementTransfer({
+                            batchId: activeTankBatch.id,
+                            destinationTankId: movementData.destinationTankId,
+                            quantity: movementData.quantity,
+                            movementDate: movementData.movementDate,
+                            notes: movementData.notes,
+                          });
+                        } else {
+                          await createTankMovementOutflows({
+                            batchId: activeTankBatch.id,
+                            movementType: movementData.type,
+                            quantity: movementData.quantity,
+                            movementDate: movementData.movementDate,
+                            notes: movementData.notes,
+                          });
+                        }
+
+                        setShowMovementSheet(false);
+                        let refreshFailed = false;
+                        try {
+                          await Promise.all([
+                            fetchBatches(),
+                            fetchTanks(),
+                            fetchTankMovements(),
+                          ]);
+                        } catch (refreshError) {
+                          refreshFailed = true;
+                          logger.error(
+                            "Error al actualizar datos después del movimiento:",
+                            refreshError,
+                          );
+                        }
+                        if (refreshFailed) {
+                          toast.show({
+                            message:
+                              "El movimiento se guardó, pero no se pudieron actualizar los datos de la pantalla.",
+                            type: "info",
+                          });
+                        } else {
+                          toast.show({
+                            message: "El movimiento se registró correctamente.",
+                            type: "success",
+                          });
+                        }
+                      } catch (error) {
+                        toast.show({
+                          message: getErrorMessage(
+                            error,
+                            "No se pudo registrar el movimiento.",
+                          ),
+                          type: "error",
+                        });
+                      }
+                    }}
+                  />
+                </ScrollView>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <BatchScopePicker
         visible={showBatchPicker}
         batches={tankBatches}
@@ -860,10 +1078,9 @@ export default function EditTankScreen() {
 
       <DayPickerModal
         visible={showDatePicker}
-        selectedDate={selectedDate}
+        selectedDate={selectedDate ?? new Date()}
         movementDates={movementDates}
         onDateChange={(date) => {
-          hasPickedDate.current = true;
           setSelectedDate(date);
         }}
         onClose={() => setShowDatePicker(false)}

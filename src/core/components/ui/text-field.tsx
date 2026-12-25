@@ -14,6 +14,8 @@ interface TextFieldProps extends TextInputProps {
   label?: string;
   error?: string;
   containerClassName?: string;
+  /** Leading icon/content rendered inside the field, before the input. */
+  leftAdornment?: ReactNode;
   /** Extra content rendered inside the field, after the input (badges, icons…). */
   rightAdornment?: ReactNode;
 }
@@ -22,6 +24,7 @@ export default function TextField({
   label,
   error,
   containerClassName,
+  leftAdornment,
   rightAdornment,
   secureTextEntry,
   className,
@@ -52,6 +55,8 @@ export default function TextField({
               : "border-border dark:border-border-dark",
         )}
       >
+        {leftAdornment}
+
         <TextInput
           {...textInputProps}
           secureTextEntry={hidden}
@@ -65,7 +70,8 @@ export default function TextField({
           }}
           placeholderTextColor={theme.textTertiary}
           className={cn(
-            "min-w-0 flex-1 px-4 py-3 text-base text-text dark:text-text-dark",
+            "min-w-0 flex-1 py-3 text-base text-text dark:text-text-dark",
+            leftAdornment ? "pl-2 pr-4" : "px-4",
             className,
           )}
         />

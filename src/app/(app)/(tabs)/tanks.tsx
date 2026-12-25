@@ -1,10 +1,9 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
-import SectionHeader from "@/core/components/ui/section-header";
 import Skeleton from "@/core/components/ui/skeleton";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
-import { useTheme } from "@/core/theme/use-theme";
+import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { useBatches } from "@/features/batches/hooks/use-batches";
 import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
@@ -13,47 +12,73 @@ import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import { TankStatus, type Tank } from "@/features/tanks/types/tank";
 import {
   computeTankKpis,
-  groupTanksByStatus,
   sortTanks,
   type TankSortOption,
 } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import { useEffect, useCallback, useState, useMemo } from "react";
-import { Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 type TankFilter = TankStatus | "todos";
 
-const TANK_SUMMARY_ITEMS: {
+const TANK_FILTER_ITEMS: {
   status: TankFilter;
   label: string;
 }[] = [
   { status: "todos", label: "Todos" },
   { status: TankStatus.ACTIVE, label: "Activos" },
   { status: TankStatus.EMPTY, label: "Vacíos" },
-  { status: TankStatus.MAINTENANCE, label: "Mantenimiento" },
+  { status: TankStatus.MAINTENANCE, label: "Mant." },
 ];
 
-const TANK_SORT_ITEMS: { value: TankSortOption; label: string }[] = [
-  { value: "numero", label: "Número" },
-  { value: "poblacion", label: "Cantidad" },
-  { value: "siembra", label: "Siembra" },
+const TANK_SORT_ITEMS: {
+  value: TankSortOption;
+  label: string;
+  description: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}[] = [
+  {
+    value: "numero",
+    label: "Número",
+    description: "Orden numérico ascendente (T-01, T-02…)",
+    icon: "sort-numeric-ascending",
+  },
+  {
+    value: "poblacion",
+    label: "Población",
+    description: "Mayor cantidad de organismos vivos primero",
+    icon: "sort-descending",
+  },
+  {
+    value: "siembra",
+    label: "Siembra",
+    description: "Lotes sembrados más recientemente primero",
+    icon: "calendar-clock",
+  },
 ];
 
 function TankCardSkeleton({ size }: { size: number }) {
   return (
     <View style={{ width: size }}>
-      <Skeleton
-        className="w-full rounded-2xl"
-        style={{ height: Math.round(size * 0.95) }}
-      />
+      <Skeleton className="w-full rounded-2xl" style={{ height: 152 }} />
     </View>
   );
 }
 
 export default function TanksScreen() {
   const theme = useTheme();
+  const scheme = useColorScheme();
+  const isDark = scheme === "dark";
   const toast = useToast();
   const showToast = toast.show;
   const { width } = useWindowDimensions();
@@ -83,17 +108,24 @@ export default function TanksScreen() {
     }
   }, [batchesError, showToast]);
 
-  const activeBatchByTankId = useMemo(() => getActiveBatchByTankId(batches), [batches]);
+  const activeBatchByTankId = useMemo(
+    () => getActiveBatchByTankId(batches),
+    [batches],
+  );
 
   const [tankFilter, setTankFilter] = useState<TankFilter>("todos");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<TankSortOption>("numero");
+  const [showSortModal, setShowSortModal] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const showSkeletons =
     !(hasLoaded && hasBatchesLoaded) || (isLoading && tanks.length === 0);
 
   const kpis = computeTankKpis(tanks, activeBatchByTankId);
+  const activeRatio = kpis.total > 0 ? Math.round((kpis.active / kpis.total) * 100) : 0;
+  const emptyRatio = kpis.total > 0 ? Math.round((kpis.empty / kpis.total) * 100) : 0;
 
   const normalizedSearch = search.trim();
   const searchFiltered = normalizedSearch
@@ -104,8 +136,6 @@ export default function TanksScreen() {
       ? searchFiltered
       : searchFiltered.filter((tank) => tank.tankStatus === tankFilter);
   const sortedTanks = sortTanks(statusFiltered, sortBy, activeBatchByTankId);
-  const sections =
-    tankFilter === "todos" ? groupTanksByStatus(sortedTanks) : [];
 
   const noSearchResults =
     !showSkeletons &&
@@ -134,21 +164,75 @@ export default function TanksScreen() {
     }
   }
 
-  function cycleSort() {
-    const currentIndex = TANK_SORT_ITEMS.findIndex((item) => item.value === sortBy);
-    const nextIndex = (currentIndex + 1) % TANK_SORT_ITEMS.length;
-    setSortBy(TANK_SORT_ITEMS[nextIndex].value);
+  function handleToggleSearch() {
+    if (searchOpen) {
+      setSearch("");
+      setSearchOpen(false);
+    } else {
+      setSearchOpen(true);
+    }
   }
 
   const openTank = useCallback(
-    (tankId: string) => {
+    (tankId: string, action?: "sowing") => {
       router.push({
         pathname: "/tanks/[id]/edit",
-        params: { id: tankId },
+        params: action ? { id: tankId, action } : { id: tankId },
       });
     },
     [router],
   );
+
+  const headerActions =
+    tanks.length > 0 ? (
+      <>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={searchOpen ? "Cerrar búsqueda" : "Buscar tanque"}
+          activeOpacity={0.75}
+          onPress={handleToggleSearch}
+          className={`h-9 w-9 items-center justify-center rounded-full ${
+            searchOpen || normalizedSearch.length > 0
+              ? "bg-primary/12 dark:bg-primary-dark/15"
+              : "bg-backgroundSelected/80 dark:bg-backgroundElement-dark"
+          }`}
+        >
+          <MaterialCommunityIcons
+            name={searchOpen ? "close" : "magnify"}
+            size={18}
+            color={
+              searchOpen || normalizedSearch.length > 0
+                ? theme.primary
+                : theme.textSecondary
+            }
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Ordenar tanques"
+          activeOpacity={0.75}
+          onPress={() => setShowSortModal(true)}
+          className={`relative h-9 w-9 items-center justify-center rounded-full ${
+            sortBy !== "numero"
+              ? "bg-primary/12 dark:bg-primary-dark/15"
+              : "bg-backgroundSelected/80 dark:bg-backgroundElement-dark"
+          }`}
+        >
+          <MaterialCommunityIcons
+            name="sort-variant"
+            size={18}
+            color={sortBy !== "numero" ? theme.primary : theme.textSecondary}
+          />
+          {sortBy !== "numero" && (
+            <View
+              style={{ backgroundColor: theme.primary }}
+              className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+            />
+          )}
+        </TouchableOpacity>
+      </>
+    ) : undefined;
 
   function renderGrid(list: Tank[]) {
     return (
@@ -156,10 +240,7 @@ export default function TanksScreen() {
         {list.map((tank) => {
           const batch = activeBatchByTankId.get(tank.id);
           return (
-            <Animated.View
-              key={tank.id}
-              entering={FadeIn.duration(160)}
-            >
+            <Animated.View key={tank.id} entering={FadeIn.duration(160)}>
               <TankCard
                 size={tankCardSize}
                 tankNumber={tank.tankNumber}
@@ -168,6 +249,7 @@ export default function TanksScreen() {
                 initialQuantity={batch?.initialQuantity}
                 stockingDate={batch?.stockingDate}
                 onPress={() => openTank(tank.id)}
+                onQuickSow={() => openTank(tank.id, "sowing")}
               />
             </Animated.View>
           );
@@ -180,83 +262,148 @@ export default function TanksScreen() {
     <View className="flex-1">
       <ScreenLayout
         title="Tanques"
+        headerRight={headerActions}
         isScrollable={true}
         refreshing={isRefreshing}
         onRefresh={handleRefresh}
       >
         <View className="pt-1">
-          {/* ── Micro KPIs compactos y sobrios (aprovechan el ancho sin sobrecargar) ── */}
+          {/* ── Buscador desplegable bajo demanda ── */}
+          {tanks.length > 0 && searchOpen && (
+            <Animated.View entering={FadeIn.duration(140)} className="mb-3">
+              <TextField
+                placeholder="Buscar por número de tanque..."
+                value={search}
+                onChangeText={setSearch}
+                keyboardType="number-pad"
+                autoFocus
+                leftAdornment={
+                  <View className="pl-3">
+                    <MaterialCommunityIcons
+                      name="magnify"
+                      size={18}
+                      color={theme.textTertiary}
+                    />
+                  </View>
+                }
+                rightAdornment={
+                  search.length > 0 ? (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Limpiar búsqueda"
+                      onPress={() => setSearch("")}
+                      hitSlop={8}
+                      className="pr-3"
+                    >
+                      <MaterialCommunityIcons
+                        name="close-circle"
+                        size={18}
+                        color={theme.textTertiary}
+                      />
+                    </TouchableOpacity>
+                  ) : undefined
+                }
+              />
+            </Animated.View>
+          )}
+
+          {/* ── Tarjeta única de resumen (inspirada en Resource usage) ── */}
           {tanks.length > 0 && (
-            <View className="mb-4 flex-row gap-2">
-              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
-                  Población
-                </Text>
-                <Text className="mt-0.5 text-base font-bold tracking-tight text-text dark:text-text-dark">
-                  {kpis.organisms.toLocaleString("es-MX")}
-                </Text>
-              </View>
+            <View
+              style={{
+                borderColor: isDark ? theme.border : "rgba(15, 23, 42, 0.05)",
+                shadowColor: "#0F172A",
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: isDark ? 0 : 0.05,
+                shadowRadius: 10,
+                elevation: isDark ? 0 : 2,
+              }}
+              className="mb-4 rounded-2xl border bg-backgroundElement px-4 py-3.5 dark:bg-backgroundElement-dark"
+            >
+              <View className="flex-row gap-4">
+                {/* Columna 1: Población */}
+                <View className="flex-1">
+                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                    Población
+                  </Text>
+                  <Text
+                    className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {kpis.organisms.toLocaleString("es-MX")}
+                  </Text>
+                  <View className="mt-2 h-1 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
+                    <View
+                      style={{
+                        width: kpis.organisms > 0 ? "100%" : "0%",
+                        backgroundColor: theme.primary,
+                      }}
+                      className="h-full rounded-full"
+                    />
+                  </View>
+                </View>
 
-              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
-                  Activos
-                </Text>
-                <Text className="mt-0.5 text-base font-bold tracking-tight text-success">
-                  {kpis.active} <Text className="text-xs font-normal text-textSecondary dark:text-textSecondary-dark">/ {kpis.total}</Text>
-                </Text>
-              </View>
+                {/* Columna 2: Activos */}
+                <View className="flex-1">
+                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                    Activos
+                  </Text>
+                  <Text
+                    className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
+                    numberOfLines={1}
+                  >
+                    {kpis.active}
+                    <Text className="text-xs font-normal text-textTertiary dark:text-textTertiary-dark">
+                      {" "}
+                      / {kpis.total}
+                    </Text>
+                  </Text>
+                  <View className="mt-2 h-1 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
+                    <View
+                      style={{
+                        width: `${activeRatio}%`,
+                        backgroundColor: theme.success,
+                      }}
+                      className="h-full rounded-full"
+                    />
+                  </View>
+                </View>
 
-              <View className="flex-1 rounded-xl border border-border bg-backgroundElement p-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-                <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
-                  Libres
-                </Text>
-                <Text className="mt-0.5 text-base font-bold tracking-tight text-textSecondary dark:text-textSecondary-dark">
-                  {kpis.empty}
-                </Text>
+                {/* Columna 3: Libres */}
+                <View className="flex-1">
+                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                    Libres
+                  </Text>
+                  <Text
+                    className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
+                    numberOfLines={1}
+                  >
+                    {kpis.empty}
+                  </Text>
+                  <View className="mt-2 h-1 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
+                    <View
+                      style={{
+                        width: `${emptyRatio}%`,
+                        backgroundColor: theme.info,
+                      }}
+                      className="h-full rounded-full"
+                    />
+                  </View>
+                </View>
               </View>
             </View>
           )}
 
-          {/* ── Búsqueda y Orden ── */}
+          {/* ── Filtros minimalistas en una línea ── */}
           {tanks.length > 0 && (
-            <View className="mb-3 flex-row items-center gap-2">
-              <View className="flex-1">
-                <TextField
-                  placeholder="Buscar tanque..."
-                  value={search}
-                  onChangeText={setSearch}
-                  keyboardType="number-pad"
-                />
-              </View>
-
-              {search.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => setSearch("")}
-                  hitSlop={8}
-                  className="h-11 w-11 items-center justify-center rounded-xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark"
-                >
-                  <MaterialCommunityIcons name="close" size={16} color={theme.textSecondary} />
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Cambiar orden"
-                onPress={cycleSort}
-                className="h-11 flex-row items-center gap-1.5 rounded-xl border border-border bg-backgroundElement px-3 dark:border-border-dark dark:bg-backgroundElement-dark"
-              >
-                <MaterialCommunityIcons name="sort" size={16} color={theme.textSecondary} />
-                <Text className="text-xs font-medium text-text dark:text-text-dark">
-                  {TANK_SORT_ITEMS.find((item) => item.value === sortBy)?.label}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* ── Filtros horizontales sobrios ── */}
-          {tanks.length > 0 && (
-            <View className="mb-4 flex-row flex-wrap gap-1.5">
-              {TANK_SUMMARY_ITEMS.map(({ status, label }) => {
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
+              className="mb-4"
+            >
+              {TANK_FILTER_ITEMS.map(({ status, label }) => {
                 const count =
                   status === "todos"
                     ? tanks.length
@@ -268,26 +415,27 @@ export default function TanksScreen() {
                     key={status}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
-                    className={`flex-row items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+                    activeOpacity={0.75}
+                    onPress={() => setTankFilter(status)}
+                    className={`flex-row items-center gap-1.5 rounded-full px-3.5 py-1.5 ${
                       isSelected
-                        ? "bg-text/10 dark:bg-white/10"
+                        ? "bg-primary/12 dark:bg-primary-dark/15"
                         : "bg-transparent"
                     }`}
-                    onPress={() => setTankFilter(status)}
                   >
                     <Text
                       className={`text-xs ${
                         isSelected
-                          ? "font-semibold text-text dark:text-text-dark"
-                          : "font-normal text-textSecondary dark:text-textSecondary-dark"
+                          ? "font-semibold text-primary dark:text-primary-dark"
+                          : "font-medium text-textSecondary dark:text-textSecondary-dark"
                       }`}
                     >
                       {label}
                     </Text>
                     <Text
-                      className={`text-xs ${
+                      className={`text-[11px] ${
                         isSelected
-                          ? "font-semibold text-text dark:text-text-dark"
+                          ? "font-semibold text-primary/80 dark:text-primary-dark/80"
                           : "text-textTertiary dark:text-textTertiary-dark"
                       }`}
                     >
@@ -296,21 +444,14 @@ export default function TanksScreen() {
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
           )}
 
           {/* ── Estados de carga y vacío ── */}
           {showSkeletons && (
-            <View>
-              {[0, 1].map((section) => (
-                <View key={section} className="mb-3">
-                  <Skeleton className="mb-2 mt-1 h-4 w-24 rounded-md" />
-                  <View className="flex-row flex-wrap justify-between gap-y-3">
-                    {[0, 1].map((key) => (
-                      <TankCardSkeleton key={key} size={tankCardSize} />
-                    ))}
-                  </View>
-                </View>
+            <View className="flex-row flex-wrap justify-between gap-y-3">
+              {[0, 1, 2, 3].map((key) => (
+                <TankCardSkeleton key={key} size={tankCardSize} />
               ))}
             </View>
           )}
@@ -351,26 +492,83 @@ export default function TanksScreen() {
             />
           )}
 
-          {/* ── Grid minimalista ── */}
-          {!showSkeletons &&
-            sortedTanks.length > 0 &&
-            (tankFilter === "todos" ? (
-              sections.map((section) => (
-                <View key={section.status} className="mb-3">
-                  <SectionHeader
-                    title={`${section.label} (${section.tanks.length})`}
-                    className="mb-2 mt-1"
-                  />
-                  {renderGrid(section.tanks)}
-                </View>
-              ))
-            ) : (
-              <View>{renderGrid(sortedTanks)}</View>
-            ))}
-
-          <View className="h-24" />
+          {/* ── Grid continuo y limpio ── */}
+          {!showSkeletons && sortedTanks.length > 0 && renderGrid(sortedTanks)}
         </View>
       </ScreenLayout>
+
+      {/* ── Selector de ordenamiento (Bottom Sheet) ── */}
+      <Modal
+        visible={showSortModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowSortModal(false)}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <Pressable
+            className="absolute inset-0"
+            onPress={() => setShowSortModal(false)}
+          />
+          <View className="rounded-t-3xl bg-backgroundElement px-5 pb-8 pt-3 dark:bg-backgroundElement-dark">
+            <View className="mb-4 items-center">
+              <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+            </View>
+            <Text className="mb-3 text-base font-bold text-text dark:text-text-dark">
+              Ordenar tanques por
+            </Text>
+
+            <View className="gap-2">
+              {TANK_SORT_ITEMS.map((item) => {
+                const isSelected = sortBy === item.value;
+                return (
+                  <TouchableOpacity
+                    key={item.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setSortBy(item.value);
+                      setShowSortModal(false);
+                    }}
+                    className={`flex-row items-center gap-3 rounded-xl border px-3.5 py-3 ${
+                      isSelected
+                        ? "border-primary/40 bg-primary/10 dark:border-primary-dark/40 dark:bg-primary-dark/15"
+                        : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
+                    }`}
+                  >
+                    <MaterialCommunityIcons
+                      name={item.icon}
+                      size={20}
+                      color={isSelected ? theme.primary : theme.textSecondary}
+                    />
+                    <View className="flex-1">
+                      <Text
+                        className={`text-sm font-semibold ${
+                          isSelected
+                            ? "text-primary dark:text-primary-dark"
+                            : "text-text dark:text-text-dark"
+                        }`}
+                      >
+                        {item.label}
+                      </Text>
+                      <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                        {item.description}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <MaterialCommunityIcons
+                        name="check"
+                        size={18}
+                        color={theme.primary}
+                      />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

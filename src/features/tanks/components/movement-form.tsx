@@ -4,9 +4,9 @@ import TextField from "@/core/components/ui/text-field";
 import { useTheme } from "@/core/theme/use-theme";
 import type { CreateBatchPayload } from "@/features/batches/types/batch";
 import { MovementType } from "@/features/tank-movements/types/tank-movement";
-import type { Tank } from "@/features/tanks/types/tank";
+import { TankStatus, type Tank } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 type DailyMovementData =
@@ -33,6 +33,8 @@ type MovementFormProps = {
   tankId?: string;
   availableTanks: Tank[];
   maxQuantity?: number;
+  /** Cuando se renderiza dentro de un Bottom Sheet, omite la card exterior. */
+  embedded?: boolean;
   onSave: (movementData: MovementData) => void | Promise<void>;
 };
 
@@ -57,15 +59,26 @@ export default function MovementForm({
   tankId,
   availableTanks,
   maxQuantity,
+  embedded = false,
   onSave,
 }: MovementFormProps) {
   const theme = useTheme();
+
+  // Excluir tanques en mantenimiento como destino de traslados
+  const eligibleTanks = useMemo(
+    () =>
+      availableTanks
+        .filter((tank) => tank.tankStatus !== TankStatus.MAINTENANCE)
+        .sort((a, b) => a.tankNumber - b.tankNumber),
+    [availableTanks],
+  );
+  const excludedMaintenanceCount = availableTanks.length - eligibleTanks.length;
 
   // Estados del formulario
   const [movementType, setMovementType] = useState<MovementType>(MovementType.TRANSFER);
   const [dailyQuantity, setDailyQuantity] = useState("");
   const [quantityError, setQuantityError] = useState("");
-  const [targetTankId, setTargetTankId] = useState(availableTanks[0]?.id ?? "");
+  const [targetTankId, setTargetTankId] = useState(eligibleTanks[0]?.id ?? "");
   const [notes, setNotes] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -83,12 +96,13 @@ export default function MovementForm({
     }
     if (maxQuantity && maxQuantity > 0) {
       const half = Math.floor(maxQuantity / 2);
-      return [
-        500,
-        1000,
-        half > 1000 ? half : null,
-        maxQuantity,
-      ].filter((v): v is number => v !== null && v <= maxQuantity);
+      const unique = new Set<number>();
+      for (const candidate of [500, 1000, half > 1000 ? half : null, maxQuantity]) {
+        if (candidate !== null && candidate <= maxQuantity) {
+          unique.add(candidate);
+        }
+      }
+      return [...unique];
     }
     return [100, 500, 1000];
   }, [formType, movementType, maxQuantity]);
@@ -139,14 +153,18 @@ export default function MovementForm({
       }
 
       if (maxQuantity !== undefined && quantity > maxQuantity) {
-        setQuantityError(`La cantidad supera el stock disponible (${maxQuantity.toLocaleString("es-MX")} org.)`);
+        setQuantityError(
+          `La cantidad supera el stock disponible (${maxQuantity.toLocaleString("es-MX")} org.)`,
+        );
         return;
       }
 
       const movementDate = (useCurrentTime ? new Date() : effectiveDate).toISOString();
 
       if (movementType === MovementType.TRANSFER) {
-        const destId = targetTankId || availableTanks[0]?.id;
+        const destId = eligibleTanks.some((t) => t.id === targetTankId)
+          ? targetTankId
+          : eligibleTanks[0]?.id;
         if (!destId) {
           setQuantityError("No hay estanques destino disponibles.");
           return;
@@ -181,10 +199,14 @@ export default function MovementForm({
     }
   };
 
-  return (
-    <Card className="rounded-xl p-3">
+  const selectedDestinationId = eligibleTanks.some((t) => t.id === targetTankId)
+    ? targetTankId
+    : eligibleTanks[0]?.id ?? "";
+
+  const formContent = (
+    <View>
       {formType === "daily" && (
-        <View className="mb-3">
+        <View className="mb-4">
           <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
             Tipo de evento
           </Text>
@@ -219,7 +241,7 @@ export default function MovementForm({
                     setMovementType(item.type);
                     if (quantityError) setQuantityError("");
                   }}
-                  className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border py-2 px-1 ${
+                  className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-1 py-2.5 ${
                     isSelected
                       ? "border-transparent"
                       : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
@@ -236,7 +258,7 @@ export default function MovementForm({
                   />
                   <Text
                     style={{ color: isSelected ? item.activeColor : theme.text }}
-                    className="text-[11px] font-bold"
+                    className="text-xs font-bold"
                   >
                     {item.label}
                   </Text>
@@ -247,15 +269,14 @@ export default function MovementForm({
         </View>
       )}
 
-      <View className="mb-3">
+      <View className="mb-4">
         <View className="mb-1.5 flex-row items-center justify-between">
           <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
             {formType === "sowing" ? "Cantidad inicial" : "Cantidad a registrar"}
           </Text>
 
-          {/* Indicador de stock vivo disponible */}
           {formType === "daily" && maxQuantity !== undefined && (
-            <Text className="text-[11px] font-semibold text-textSecondary dark:text-textSecondary-dark">
+            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
               Disponibles:{" "}
               <Text className="font-bold text-text dark:text-text-dark">
                 {maxQuantity.toLocaleString("es-MX")}
@@ -275,38 +296,63 @@ export default function MovementForm({
           keyboardType="number-pad"
         />
 
-        {/* Atajos rápidos de cantidad */}
+        {/* Atajos rápidos de cantidad (reemplazan el valor actual) */}
         <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
-          <Text className="mr-1 text-[10px] uppercase font-bold text-textTertiary dark:text-textTertiary-dark">
-            Atajos:
+          <Text className="mr-1 text-[10px] font-bold uppercase text-textTertiary dark:text-textTertiary-dark">
+            Rápido:
           </Text>
-          {quickQuantityOptions.map((qty) => (
-            <TouchableOpacity
-              key={qty}
-              onPress={() => {
-                setDailyQuantity(String(qty));
-                if (quantityError) setQuantityError("");
-              }}
-              className="rounded-lg border border-border bg-background px-2 py-0.5 dark:border-border-dark dark:bg-background-dark"
-            >
-              <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                {qty === maxQuantity && maxQuantity ? "Todo" : `+${qty.toLocaleString("es-MX")}`}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {quickQuantityOptions.map((qty) => {
+            const isSelected = dailyQuantity === String(qty);
+            return (
+              <TouchableOpacity
+                key={qty}
+                activeOpacity={0.75}
+                onPress={() => {
+                  setDailyQuantity(String(qty));
+                  if (quantityError) setQuantityError("");
+                }}
+                className={`rounded-lg border px-2.5 py-1 ${
+                  isSelected
+                    ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
+                    : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
+                }`}
+              >
+                <Text
+                  className={`text-[11px] font-semibold ${
+                    isSelected
+                      ? "text-primary dark:text-primary-dark"
+                      : "text-textSecondary dark:text-textSecondary-dark"
+                  }`}
+                >
+                  {qty === maxQuantity && maxQuantity
+                    ? "Todo"
+                    : qty.toLocaleString("es-MX")}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
       {formType === "daily" && movementType === MovementType.TRANSFER && (
-        <View className="mb-3">
-          <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-            Estanque receptor (destino)
-          </Text>
+        <View className="mb-4">
+          <View className="mb-1.5 flex-row items-center justify-between">
+            <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
+              Estanque receptor (destino)
+            </Text>
+            {excludedMaintenanceCount > 0 && (
+              <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark">
+                {excludedMaintenanceCount} en mant. oculto
+                {excludedMaintenanceCount === 1 ? "" : "s"}
+              </Text>
+            )}
+          </View>
 
-          {availableTanks.length === 0 ? (
-            <View className="rounded-xl border border-warning/30 bg-warning/10 p-2.5">
-              <Text className="text-[11px] text-warning font-medium">
-                No hay otros estanques disponibles para recibir la transferencia.
+          {eligibleTanks.length === 0 ? (
+            <View className="rounded-xl border border-warning/30 bg-warning/10 p-3">
+              <Text className="text-xs font-medium text-warning dark:text-warning-dark">
+                No hay otros estanques activos o vacíos disponibles para recibir el
+                traslado.
               </Text>
             </View>
           ) : (
@@ -315,34 +361,42 @@ export default function MovementForm({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: 8 }}
             >
-              {availableTanks.map((tank) => {
-                const isSelected = (targetTankId || availableTanks[0]?.id) === tank.id;
+              {eligibleTanks.map((tank) => {
+                const isSelected = selectedDestinationId === tank.id;
+                const isTargetActive = tank.tankStatus === TankStatus.ACTIVE;
+                const statusDotColor = isTargetActive
+                  ? theme.success
+                  : theme.textTertiary;
+
                 return (
                   <TouchableOpacity
                     key={tank.id}
                     activeOpacity={0.75}
                     onPress={() => setTargetTankId(tank.id)}
-                    className={`flex-row items-center gap-2 rounded-xl border px-3 py-2 ${
+                    className={`rounded-xl border px-3 py-2 ${
                       isSelected
-                        ? "border-primary bg-primary/10"
+                        ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
                         : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
                     }`}
                   >
-                    <View
-                      style={{
-                        backgroundColor: isSelected ? theme.primary : theme.textTertiary,
-                      }}
-                      className="h-1.5 w-1.5 rounded-full"
-                    />
                     <Text
-                      className={`text-[11px] ${
+                      className={`text-xs ${
                         isSelected
-                          ? "font-bold text-primary"
-                          : "font-medium text-text dark:text-text-dark"
+                          ? "font-bold text-primary dark:text-primary-dark"
+                          : "font-semibold text-text dark:text-text-dark"
                       }`}
                     >
                       Tanque {String(tank.tankNumber).padStart(2, "0")}
                     </Text>
+                    <View className="mt-0.5 flex-row items-center gap-1">
+                      <View
+                        style={{ backgroundColor: statusDotColor }}
+                        className="h-1.5 w-1.5 rounded-full"
+                      />
+                      <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
+                        {isTargetActive ? "Activo" : "Vacío"}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
@@ -351,7 +405,7 @@ export default function MovementForm({
         </View>
       )}
 
-      <View className="mb-3">
+      <View className="mb-4">
         <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
           Momento del registro
         </Text>
@@ -363,9 +417,9 @@ export default function MovementForm({
               setUseCurrentTime(true);
               setDateOption("now");
             }}
-            className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border py-2 px-2 ${
+            className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 ${
               useCurrentTime
-                ? "border-primary bg-primary/10"
+                ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
                 : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
             }`}
           >
@@ -375,13 +429,13 @@ export default function MovementForm({
               color={useCurrentTime ? theme.primary : theme.textSecondary}
             />
             <Text
-              className={`text-[11px] ${
+              className={`text-xs ${
                 useCurrentTime
-                  ? "font-bold text-primary"
+                  ? "font-bold text-primary dark:text-primary-dark"
                   : "font-medium text-textSecondary dark:text-textSecondary-dark"
               }`}
             >
-              Ahora (tiempo real)
+              Ahora
             </Text>
           </TouchableOpacity>
 
@@ -391,9 +445,9 @@ export default function MovementForm({
               setUseCurrentTime(false);
               setDateOption(dateOption === "now" ? "today-earlier" : dateOption);
             }}
-            className={`flex-row items-center justify-center gap-1.5 rounded-xl border py-2 px-2.5 ${
+            className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2.5 ${
               !useCurrentTime
-                ? "border-primary bg-primary/10"
+                ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
                 : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
             }`}
           >
@@ -403,9 +457,9 @@ export default function MovementForm({
               color={!useCurrentTime ? theme.primary : theme.textSecondary}
             />
             <Text
-              className={`text-[11px] ${
+              className={`text-xs ${
                 !useCurrentTime
-                  ? "font-bold text-primary"
+                  ? "font-bold text-primary dark:text-primary-dark"
                   : "font-medium text-textSecondary dark:text-textSecondary-dark"
               }`}
             >
@@ -414,25 +468,27 @@ export default function MovementForm({
           </TouchableOpacity>
         </View>
 
-        {/* Sub-opciones si elige otro momento */}
         {!useCurrentTime && (
-          <View className="mt-2 flex-row gap-1.5">
+          <View className="mt-2 flex-row gap-2">
             {[
               { id: "today-earlier" as const, label: "Hoy más temprano" },
               { id: "yesterday" as const, label: "Ayer" },
             ].map((opt) => (
               <TouchableOpacity
                 key={opt.id}
+                activeOpacity={0.75}
                 onPress={() => setDateOption(opt.id)}
-                className={`rounded-lg px-2 py-0.5 border ${
+                className={`rounded-lg border px-2.5 py-1 ${
                   dateOption === opt.id
-                    ? "border-primary bg-primary/15"
+                    ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
                     : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
                 }`}
               >
                 <Text
-                  className={`text-[11px] ${
-                    dateOption === opt.id ? "font-bold text-primary" : "text-textSecondary dark:text-textSecondary-dark"
+                  className={`text-xs ${
+                    dateOption === opt.id
+                      ? "font-bold text-primary dark:text-primary-dark"
+                      : "text-textSecondary dark:text-textSecondary-dark"
                   }`}
                 >
                   {opt.label}
@@ -444,25 +500,42 @@ export default function MovementForm({
       </View>
 
       {formType === "daily" && movementType !== MovementType.TRANSFER && (
-        <View className="mb-3">
-          <Text className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-            {movementType === MovementType.MORTALITY ? "Causa / Observación" : "Detalle de venta"}
+        <View className="mb-4">
+          <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
+            {movementType === MovementType.MORTALITY
+              ? "Causa / Observación"
+              : "Detalle de venta"}
           </Text>
 
-          <View className="mb-1.5 flex-row flex-wrap gap-1.5">
-            {(movementType === MovementType.MORTALITY ? MORTALITY_SUGGESTIONS : SALE_SUGGESTIONS).map(
-              (sug) => (
+          <View className="mb-2 flex-row flex-wrap gap-1.5">
+            {(movementType === MovementType.MORTALITY
+              ? MORTALITY_SUGGESTIONS
+              : SALE_SUGGESTIONS
+            ).map((sug) => {
+              const isSelected = notes === sug;
+              return (
                 <TouchableOpacity
                   key={sug}
+                  activeOpacity={0.75}
                   onPress={() => setNotes(sug)}
-                  className="rounded-lg border border-border bg-background px-2 py-0.5 dark:border-border-dark dark:bg-background-dark"
+                  className={`rounded-lg border px-2.5 py-1 ${
+                    isSelected
+                      ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
+                      : "border-border bg-background dark:border-border-dark dark:bg-background-dark"
+                  }`}
                 >
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                    + {sug}
+                  <Text
+                    className={`text-[11px] font-medium ${
+                      isSelected
+                        ? "font-semibold text-primary dark:text-primary-dark"
+                        : "text-textSecondary dark:text-textSecondary-dark"
+                    }`}
+                  >
+                    {sug}
                   </Text>
                 </TouchableOpacity>
-              ),
-            )}
+              );
+            })}
           </View>
 
           <TextField
@@ -485,13 +558,18 @@ export default function MovementForm({
           formType === "sowing"
             ? "Iniciar siembra"
             : movementType === MovementType.TRANSFER
-            ? "Guardar traslado"
-            : movementType === MovementType.SALE
-            ? "Registrar venta"
-            : "Registrar mortandad"
+              ? "Guardar traslado"
+              : movementType === MovementType.SALE
+                ? "Registrar venta"
+                : "Registrar mortandad"
         }
         onPress={handleSave}
         loading={isSaving}
+        disabled={
+          formType === "daily" &&
+          movementType === MovementType.TRANSFER &&
+          eligibleTanks.length === 0
+        }
         icon={
           !isSaving ? (
             <MaterialCommunityIcons
@@ -502,6 +580,12 @@ export default function MovementForm({
           ) : undefined
         }
       />
-    </Card>
+    </View>
   );
+
+  if (embedded) {
+    return formContent;
+  }
+
+  return <Card className="rounded-xl p-3.5">{formContent}</Card>;
 }

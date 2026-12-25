@@ -1,4 +1,4 @@
-import { useTheme } from "@/core/theme/use-theme";
+import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { TANK_STATUS_CONFIG } from "@/features/tanks/constants/tank.constants";
 import { TankStatus } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
@@ -13,14 +13,62 @@ type TankCardProps = {
   initialQuantity?: number;
   stockingDate?: string;
   onPress?: () => void;
+  onQuickSow?: () => void;
   size?: number;
   highlighted?: boolean;
   shape?: "rectangle" | "circle";
 };
 
+const METER_SEGMENTS = 12;
+
 export function getTankCardSize(screenWidth: number) {
   const contentWidth = Math.min(screenWidth, 768) - 32;
-  return Math.min(contentWidth / 2 - 8, 195);
+  return Math.min(contentWidth / 2 - 6, 196);
+}
+
+function SegmentedMeter({
+  label,
+  percent,
+  activeColor,
+  inactiveColor,
+  percentColor,
+}: {
+  label: string;
+  percent: number;
+  activeColor: string;
+  inactiveColor: string;
+  percentColor: string;
+}) {
+  const filledCount = Math.round((percent / 100) * METER_SEGMENTS);
+
+  return (
+    <View>
+      <View className="mb-1.5 flex-row items-center justify-between">
+        <Text className="text-[10px] font-medium text-textSecondary dark:text-textSecondary-dark">
+          {label}
+        </Text>
+        <Text
+          style={{ color: percentColor }}
+          className="text-[11px] font-semibold tabular-nums"
+        >
+          {percent}%
+        </Text>
+      </View>
+      <View className="flex-row items-center gap-[3px]">
+        {Array.from({ length: METER_SEGMENTS }, (_, index) => (
+          <View
+            key={index}
+            style={{
+              height: 10,
+              borderRadius: 2,
+              backgroundColor: index < filledCount ? activeColor : inactiveColor,
+            }}
+            className="flex-1"
+          />
+        ))}
+      </View>
+    </View>
+  );
 }
 
 export default memo(function TankCard({
@@ -30,11 +78,14 @@ export default memo(function TankCard({
   initialQuantity,
   stockingDate,
   onPress,
+  onQuickSow,
   size,
   highlighted = false,
   shape = "rectangle",
 }: TankCardProps) {
   const theme = useTheme();
+  const scheme = useColorScheme();
+  const isDark = scheme === "dark";
   const { width: screenWidth } = useWindowDimensions();
   const cardSize = size ?? getTankCardSize(screenWidth);
 
@@ -46,24 +97,29 @@ export default memo(function TankCard({
   const isMaintenance = tankStatus === TankStatus.MAINTENANCE;
   const isEmpty = tankStatus === TankStatus.EMPTY || (!isActive && !isMaintenance);
 
+  const shortStatusLabel = isActive
+    ? "Activo"
+    : isMaintenance
+      ? "Mant."
+      : "Vacío";
+
   // Tasa de supervivencia
   const survivalRate =
     isActive && currentQuantity != null && initialQuantity != null && initialQuantity > 0
       ? Math.min(100, Math.max(0, Math.round((currentQuantity / initialQuantity) * 100)))
       : null;
 
-  // Estado y colores sutiles
   const statusColor = isActive
     ? theme.success
     : isMaintenance
-    ? theme.warning
-    : theme.textTertiary;
+      ? theme.warning
+      : theme.textTertiary;
 
   const statusBg = isActive
     ? theme.success + "14"
     : isMaintenance
-    ? theme.warning + "14"
-    : theme.backgroundSelected;
+      ? theme.warning + "14"
+      : theme.backgroundSelected;
 
   // ── Modo Círculo (Nodo de Mapa de Traslados) ──────────────────────────────────
   if (shape === "circle") {
@@ -71,10 +127,10 @@ export default memo(function TankCard({
     const ringBorderColor = isSelected
       ? theme.primary
       : isActive
-      ? theme.success
-      : isMaintenance
-      ? theme.warning
-      : theme.border;
+        ? theme.success
+        : isMaintenance
+          ? theme.warning
+          : theme.border;
 
     return (
       <TouchableOpacity
@@ -122,11 +178,11 @@ export default memo(function TankCard({
         </View>
 
         {/* 2. Centro: Población viva disponible para transferir */}
-        <View className="items-center justify-center my-auto px-1">
+        <View className="my-auto items-center justify-center px-1">
           {isActive ? (
             <>
               <Text
-                className="font-bold tracking-tight text-text dark:text-text-dark text-center"
+                className="text-center font-bold tracking-tight text-text dark:text-text-dark"
                 style={{ fontSize: 19, lineHeight: 23 }}
                 numberOfLines={1}
               >
@@ -134,7 +190,7 @@ export default memo(function TankCard({
                   ? currentQuantity.toLocaleString("es-MX")
                   : "--"}
               </Text>
-              <Text className="text-[9px] uppercase font-medium tracking-wider text-textSecondary dark:text-textSecondary-dark">
+              <Text className="text-[9px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
                 organismos
               </Text>
             </>
@@ -149,7 +205,7 @@ export default memo(function TankCard({
             </View>
           ) : (
             <View className="items-center">
-              <Text className="text-xs font-semibold text-warning">
+              <Text className="text-xs font-semibold text-warning dark:text-warning-dark">
                 Mant.
               </Text>
               <Text className="text-[9px] text-textTertiary dark:text-textTertiary-dark">
@@ -181,122 +237,125 @@ export default memo(function TankCard({
     );
   }
 
-  // ── Modo Minimalista Funcional (Grid principal) ──────────────────────────────
+  // ── Modo Minimalista (Index de Tanques) ───────────────────────────────────────
+  const meterColor =
+    survivalRate !== null && survivalRate < 80 ? theme.warning : theme.success;
+
   return (
     <TouchableOpacity
-      activeOpacity={0.75}
+      activeOpacity={0.78}
       onPress={onPress}
       accessibilityRole={onPress ? "button" : "image"}
       accessibilityLabel={`Tanque ${tankNumber}, ${displayStatus}`}
       style={{
         width: cardSize,
-        borderColor: highlighted ? theme.primary : theme.border,
+        minHeight: 152,
+        borderColor: highlighted
+          ? theme.primary
+          : isDark
+            ? theme.border
+            : "rgba(15, 23, 42, 0.05)",
+        shadowColor: "#0F172A",
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: isDark ? 0 : 0.05,
+        shadowRadius: 10,
+        elevation: isDark ? 0 : 2,
       }}
-      className={`rounded-2xl border bg-backgroundElement p-3.5 dark:bg-backgroundElement-dark ${
-        highlighted ? "border-primary" : ""
-      }`}
+      className="justify-between rounded-2xl border bg-backgroundElement p-4 dark:bg-backgroundElement-dark"
     >
-      {/* 1. Header: Número + Pastilla de estado sobria */}
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-bold tracking-tight text-text dark:text-text-dark">
+      {/* 1. Fila superior: Nombre + estado minimalista (• Activo) */}
+      <View className="flex-row items-center justify-between gap-1">
+        <Text
+          className="text-[13px] font-semibold tracking-tight text-text dark:text-text-dark"
+          numberOfLines={1}
+        >
           Tanque {String(tankNumber).padStart(2, "0")}
         </Text>
 
-        <View
-          style={{ backgroundColor: statusBg }}
-          className="flex-row items-center gap-1 rounded-full px-2 py-0.5"
-        >
+        <View className="flex-row items-center gap-1">
           <View
             style={{ backgroundColor: statusColor }}
             className="h-1.5 w-1.5 rounded-full"
           />
           <Text
             style={{ color: statusColor }}
-            className="text-[10px] font-semibold"
+            className="text-[11px] font-medium"
+            numberOfLines={1}
           >
-            {displayStatus}
+            {shortStatusLabel}
           </Text>
         </View>
       </View>
 
-      {/* 2. Contenido según estado: Aprovechamiento limpio del espacio */}
+      {/* 2. Contenido central */}
       {isActive ? (
-        <View className="mt-2.5">
-          {/* Métrica principal: Biomasa */}
+        <View className="my-3">
           <Text
             className="font-bold tracking-tight text-text dark:text-text-dark"
-            style={{ fontSize: 24, lineHeight: 28 }}
+            style={{ fontSize: 26, lineHeight: 30 }}
+            numberOfLines={1}
+            adjustsFontSizeToFit
           >
             {currentQuantity != null ? currentQuantity.toLocaleString("es-MX") : "--"}
           </Text>
-          <Text className="text-[10px] uppercase font-medium text-textSecondary dark:text-textSecondary-dark">
-            organismos vivos
+          <Text
+            className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark"
+            numberOfLines={1}
+          >
+            {daysInCulture != null
+              ? `org · ${daysInCulture} ${daysInCulture === 1 ? "día" : "días"}`
+              : "organismos"}
           </Text>
-
-          {/* Supervivencia con barra de progreso ultra-fina (2px) */}
-          {survivalRate != null && (
-            <View className="mt-2.5">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
-                  Supervivencia
-                </Text>
-                <Text className="text-[10px] font-semibold text-text dark:text-text-dark">
-                  {survivalRate}%
-                </Text>
-              </View>
-              <View className="h-1 w-full rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark overflow-hidden">
-                <View
-                  style={{
-                    width: `${survivalRate}%`,
-                    backgroundColor: survivalRate >= 80 ? theme.success : theme.warning,
-                  }}
-                  className="h-full rounded-full"
-                />
-              </View>
-            </View>
-          )}
-
-          {/* Días de cultivo */}
-          <View className="mt-2.5 flex-row items-center justify-between border-t border-border/50 pt-2 dark:border-border-dark/50">
-            <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
-              Tiempo cultivo
-            </Text>
-            <Text className="text-[10px] font-medium text-text dark:text-text-dark">
-              {daysInCulture != null ? `${daysInCulture} días` : "Sin fecha"}
-            </Text>
-          </View>
         </View>
       ) : isEmpty ? (
-        <View className="mt-3 py-1">
-          <Text className="text-sm font-semibold text-textSecondary dark:text-textSecondary-dark">
+        <View className="my-3">
+          <Text className="text-[15px] font-medium text-textTertiary dark:text-textTertiary-dark">
             Disponible
           </Text>
-          <Text className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark">
-            Estanque libre sin lote
-          </Text>
-
-          <View className="mt-4 flex-row items-center gap-1 border-t border-border/50 pt-2 dark:border-border-dark/50">
-            <MaterialCommunityIcons name="plus-circle-outline" size={13} color={theme.primary} />
-            <Text className="text-[11px] font-medium text-primary">
-              Iniciar siembra
-            </Text>
-          </View>
         </View>
       ) : (
-        <View className="mt-3 py-1">
-          <Text className="text-sm font-semibold text-warning">
-            Mantenimiento
+        <View className="my-3">
+          <Text className="text-[15px] font-medium text-warning dark:text-warning-dark">
+            En revisión
           </Text>
-          <Text className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark">
-            En revisión técnica
-          </Text>
-
-          <View className="mt-4 border-t border-border/50 pt-2 dark:border-border-dark/50">
-            <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark">
-              No disponible para siembra
-            </Text>
-          </View>
         </View>
+      )}
+
+      {/* 3. Base de la tarjeta */}
+      {isActive ? (
+        survivalRate != null ? (
+          <SegmentedMeter
+            label="Supervivencia"
+            percent={survivalRate}
+            activeColor={meterColor}
+            inactiveColor={theme.backgroundSelected}
+            percentColor={survivalRate < 80 ? theme.warning : theme.text}
+          />
+        ) : (
+          <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+            Sin lote activo
+          </Text>
+        )
+      ) : isEmpty ? (
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={onQuickSow ?? onPress}
+          hitSlop={8}
+          className="flex-row items-center gap-1 self-start"
+        >
+          <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+            Sembrar
+          </Text>
+          <MaterialCommunityIcons
+            name="arrow-right"
+            size={13}
+            color={theme.primary}
+          />
+        </TouchableOpacity>
+      ) : (
+        <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+          Fuera de servicio
+        </Text>
       )}
     </TouchableOpacity>
   );

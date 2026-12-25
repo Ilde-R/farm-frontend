@@ -30,7 +30,7 @@ import { TANK_STATUS_LABELS } from "@/features/tanks/constants/tank.constants";
 import { TankStatus, type TankPosition } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
@@ -55,6 +55,7 @@ const OTHER_MOVEMENT_LABELS: Record<string, string> = {
 
 export default function MapDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const theme = useTheme();
   const toast = useToast();
@@ -78,7 +79,10 @@ export default function MapDetailScreen() {
     isLoaded: movementsLoaded,
   } = useTankMovements(id);
   const [tankPositions, setTankPositions] = useState<Record<number, TankPosition>>({});
-  const [flowDirection, setFlowDirection] = useState<FlowDirection | null>(null);
+  const [userFlowChoice, setUserFlowChoice] = useState<{
+    scopeKey: string;
+    direction: FlowDirection | null;
+  } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const loadError = tanksError ?? batchesError ?? movementsError;
   const hasLoaded = tanksLoaded && batchesLoaded && (!id || movementsLoaded);
@@ -208,13 +212,33 @@ export default function MapDetailScreen() {
     flowProgress.value = (flowProgress.value + elapsedMilliseconds / 2400) % 1;
   }, false);
 
-  useEffect(() => {
-    flowFrame.setActive(flowDirection !== null && !reducedMotion);
-  }, [flowDirection, flowFrame, reducedMotion]);
-
   const incomingGroups = scopedGroups.incoming;
   const outgoingGroups = scopedGroups.outgoing;
   const otherMovements = scopedGroups.other;
+
+  const hasIngreso = incomingGroups.length > 0;
+  const hasSalida = outgoingGroups.length > 0 || otherMovements.length > 0;
+  const flowScopeKey = `${id ?? ""}:${selectedBatchId ?? "all"}`;
+  const defaultFlowDirection: FlowDirection | null = hasSalida
+    ? "salida"
+    : hasIngreso
+      ? "ingreso"
+      : null;
+  const flowDirection =
+    userFlowChoice && userFlowChoice.scopeKey === flowScopeKey
+      ? userFlowChoice.direction
+      : defaultFlowDirection;
+
+  const setFlowDirection = useCallback(
+    (direction: FlowDirection | null) => {
+      setUserFlowChoice({ scopeKey: flowScopeKey, direction });
+    },
+    [flowScopeKey],
+  );
+
+  useEffect(() => {
+    flowFrame.setActive(flowDirection !== null && !reducedMotion);
+  }, [flowDirection, flowFrame, reducedMotion]);
 
   const currentTankNumber = tankMovements?.tank.tankNumber ?? null;
   const allConnections: TankConnection[] = [
@@ -276,8 +300,6 @@ export default function MapDetailScreen() {
     ? incomingGroups.length > 0
     : outgoingGroups.length > 0 || otherMovements.length > 0;
 
-  const hasIngreso = incomingGroups.length > 0;
-  const hasSalida = outgoingGroups.length > 0 || otherMovements.length > 0;
   const selectedBatchStatus = selectedBatch
     ? selectedBatch.batchesStatus === BatchStatus.ACTIVE
       ? "Lote activo"
@@ -291,7 +313,7 @@ export default function MapDetailScreen() {
     if (!id) return;
 
     setChosenBatch({ tankId: id, batchId });
-    setFlowDirection(null);
+    setUserFlowChoice(null);
     setShowBatchPicker(false);
   }
 
@@ -332,7 +354,7 @@ export default function MapDetailScreen() {
 
         {!showSkeletons && currentTank && (
           <View className="mb-3 flex-row items-center gap-2.5 rounded-xl border border-border bg-backgroundElement px-3 py-2.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-            <View className="h-9 w-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10">
+            <View className="h-9 w-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 dark:border-primary-dark/25 dark:bg-primary-dark/15">
               <MaterialCommunityIcons name="water" size={18} color={theme.primary} />
             </View>
 
@@ -446,7 +468,7 @@ export default function MapDetailScreen() {
                     className={cn(
                       "flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-3 py-2",
                       isSelected
-                        ? "border-primary bg-primary"
+                        ? "border-primary bg-primary dark:border-primary-dark dark:bg-primary-dark"
                         : "border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark",
                       !isEnabled && "opacity-40",
                     )}
@@ -461,7 +483,7 @@ export default function MapDetailScreen() {
                       className={cn(
                         "text-xs font-semibold",
                         isSelected
-                          ? "text-primaryForeground"
+                          ? "text-primaryForeground dark:text-primaryForeground-dark"
                           : "text-textSecondary dark:text-textSecondary-dark",
                       )}
                     >
@@ -471,14 +493,16 @@ export default function MapDetailScreen() {
                       <View
                         className={cn(
                           "rounded-full px-1.5 py-0.5",
-                          isSelected ? "bg-primaryForeground/25" : "bg-textTertiary/15",
+                          isSelected
+                            ? "bg-primaryForeground/20 dark:bg-primaryForeground-dark/20"
+                            : "bg-textTertiary/15",
                         )}
                       >
                         <Text
                           className={cn(
                             "text-[10px] font-bold",
                             isSelected
-                              ? "text-primaryForeground"
+                              ? "text-primaryForeground dark:text-primaryForeground-dark"
                               : "text-textSecondary dark:text-textSecondary-dark",
                           )}
                         >
@@ -580,7 +604,7 @@ export default function MapDetailScreen() {
         {!showSkeletons && visibleConnections.length > 0 && (
           <View className="mb-3 items-center">
             <View className="flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
-              <View className="h-1 w-4 rounded-full bg-primary" />
+              <View className="h-1 w-4 rounded-full bg-primary dark:bg-primary-dark" />
               <Text className="text-[11px] font-semibold text-text dark:text-text-dark">
                 {formatQuantity(selectedTotal)} org.
               </Text>
@@ -643,6 +667,15 @@ export default function MapDetailScreen() {
                       tankNumber={tank.tankNumber}
                       tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
                       currentQuantity={activeBatchByTankId.get(tank.id)?.currentQuantity}
+                      onPress={
+                        isSelectedTank
+                          ? undefined
+                          : () =>
+                              router.push({
+                                pathname: "/tanks/[id]/edit",
+                                params: { id: tank.id },
+                              })
+                      }
                     />
                     {flowDirection && quantity !== undefined && (
                       <Text className="absolute -bottom-6 w-full text-center text-[11px] font-semibold text-primary dark:text-primary-dark">

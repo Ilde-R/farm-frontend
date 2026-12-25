@@ -9,6 +9,7 @@ export interface TankKpis {
   active: number;
   empty: number;
   maintenance: number;
+  lowSurvival: number;
 }
 
 export interface TankSection {
@@ -85,14 +86,27 @@ export function computeTankKpis(
   let active = 0;
   let empty = 0;
   let maintenance = 0;
+  let lowSurvival = 0;
 
   for (const tank of tanks) {
-    organisms += activeBatchByTankId.get(tank.id)?.currentQuantity ?? 0;
+    const batch = activeBatchByTankId.get(tank.id);
+    organisms += batch?.currentQuantity ?? 0;
 
-    if (tank.tankStatus === TankStatus.ACTIVE) active += 1;
-    else if (tank.tankStatus === TankStatus.EMPTY) empty += 1;
-    else if (tank.tankStatus === TankStatus.MAINTENANCE) maintenance += 1;
+    if (tank.tankStatus === TankStatus.ACTIVE) {
+      active += 1;
+      if (
+        batch &&
+        batch.initialQuantity > 0 &&
+        Math.round((batch.currentQuantity / batch.initialQuantity) * 100) < 80
+      ) {
+        lowSurvival += 1;
+      }
+    } else if (tank.tankStatus === TankStatus.EMPTY) {
+      empty += 1;
+    } else if (tank.tankStatus === TankStatus.MAINTENANCE) {
+      maintenance += 1;
+    }
   }
 
-  return { total: tanks.length, organisms, active, empty, maintenance };
+  return { total: tanks.length, organisms, active, empty, maintenance, lowSurvival };
 }
