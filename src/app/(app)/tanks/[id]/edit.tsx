@@ -1,9 +1,8 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
-import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
-import { useTheme } from "@/core/theme/use-theme";
+import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { logger } from "@/core/utils/logger";
 import {
@@ -58,6 +57,8 @@ import {
   View,
 } from "react-native";
 
+const HERO_METER_SEGMENTS = 18;
+
 function formatDayHeading(date: Date): string {
   const today = new Date();
   const yesterday = new Date();
@@ -73,10 +74,55 @@ function formatDayHeading(date: Date): string {
   });
 }
 
+function HeroSegmentedMeter({
+  percent,
+  activeColor,
+  inactiveColor,
+  percentColor,
+}: {
+  percent: number;
+  activeColor: string;
+  inactiveColor: string;
+  percentColor: string;
+}) {
+  const filledCount = Math.round((percent / 100) * HERO_METER_SEGMENTS);
+
+  return (
+    <View>
+      <View className="mb-1.5 flex-row items-center justify-between">
+        <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+          Supervivencia
+        </Text>
+        <Text
+          style={{ color: percentColor }}
+          className="text-xs font-semibold tabular-nums"
+        >
+          {percent}%
+        </Text>
+      </View>
+      <View className="flex-row items-center gap-[3px]">
+        {Array.from({ length: HERO_METER_SEGMENTS }, (_, index) => (
+          <View
+            key={index}
+            style={{
+              height: 11,
+              borderRadius: 2.5,
+              backgroundColor: index < filledCount ? activeColor : inactiveColor,
+            }}
+            className="flex-1"
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function EditTankScreen() {
   const { id, action } = useLocalSearchParams<{ id?: string; action?: string }>();
   const router = useRouter();
   const theme = useTheme();
+  const scheme = useColorScheme();
+  const isDark = scheme === "dark";
   const toast = useToast();
   const showToast = toast.show;
 
@@ -154,6 +200,8 @@ export default function EditTankScreen() {
   const [showMovementSheet, setShowMovementSheet] = useState(
     () => action === "sowing" && status === TankStatus.EMPTY,
   );
+  const [showOptionsSheet, setShowOptionsSheet] = useState(false);
+  const [showFilterSheet, setShowFilterSheet] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -206,6 +254,12 @@ export default function EditTankScreen() {
     ? tankBatches.find((batch) => batch.id === selectedBatchId) ?? null
     : null;
 
+  const isCustomBatchFilter =
+    chosenBatch !== null &&
+    chosenBatch.tankId === id &&
+    chosenBatch.batchId !== (defaultBatch?.id ?? null);
+  const hasActiveFilter = selectedDate !== null || isCustomBatchFilter;
+
   function handleBatchSelect(batchId: string | null) {
     if (!id) return;
     setChosenBatch({ tankId: id, batchId });
@@ -254,29 +308,37 @@ export default function EditTankScreen() {
   function getMovementLabel(movement: TankMovement) {
     switch (movement.movementType) {
       case MovementType.TRANSFER:
+        if (movement.sourceTankId === currentTank?.id && movement.destinationTank) {
+          return `Salida a Tanque ${String(movement.destinationTank.tankNumber).padStart(2, "0")}`;
+        }
+        if (movement.sourceTank) {
+          return `Ingreso de Tanque ${String(movement.sourceTank.tankNumber).padStart(2, "0")}`;
+        }
         return movement.sourceTankId === currentTank?.id
           ? "Salida a otro tanque"
           : "Ingreso desde otro tanque";
       case MovementType.SALE:
-        return "Venta comercial";
+        return "Venta";
       case MovementType.MORTALITY:
-        return "Baja por mortalidad";
+        return "Mortandad";
     }
   }
 
-  function getMovementDescription(movement: TankMovement) {
-    if (movement.movementType === MovementType.TRANSFER) {
-      if (movement.sourceTankId === currentTank?.id && movement.destinationTank) {
-        return `Destino: Tanque ${String(movement.destinationTank.tankNumber).padStart(2, "0")}`;
-      }
-      if (movement.sourceTank) {
-        return `Origen: Tanque ${String(movement.sourceTank.tankNumber).padStart(2, "0")}`;
-      }
+  function getMovementMeta(movement: TankMovement) {
+    const parts: string[] = [];
+    if (movement.notes?.trim()) {
+      parts.push(movement.notes.trim());
     }
-    if (movement.notes?.trim()) return movement.notes;
-    if (movement.movementType === MovementType.SALE) return "Salida de biomasa comercial";
-    if (movement.movementType === MovementType.MORTALITY) return "Registro de mortandad";
-    return "Traslado registrado";
+    if (selectedBatchId === null) {
+      parts.push(getBatchLabel(getMovementBatchForTank(movement, id)));
+    }
+    parts.push(
+      new Date(movement.movementDate).toLocaleTimeString("es-MX", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    );
+    return parts.join(" · ");
   }
 
   async function applyStatusChange(nextStatus: TankStatus) {
@@ -287,6 +349,7 @@ export default function EditTankScreen() {
     setIsSavingStatus(true);
     try {
       await updateTank({ tankId: id, data: { tankStatus: nextStatus } });
+      setShowOptionsSheet(false);
       toast.show({ message: "Estado del tanque actualizado.", type: "success" });
     } catch (error) {
       setOverrideStatus(previousStatus);
@@ -332,6 +395,7 @@ export default function EditTankScreen() {
     setIsDeleting(true);
     try {
       await deleteTank(id);
+      setShowOptionsSheet(false);
       toast.show({
         message: `El tanque ${currentTank.tankNumber} se eliminó correctamente.`,
         type: "success",
@@ -353,6 +417,7 @@ export default function EditTankScreen() {
       return;
     }
 
+    setShowOptionsSheet(false);
     Alert.alert(
       "Eliminar tanque",
       `¿Seguro que deseas eliminar el tanque ${currentTank.tankNumber}? Esta acción no se puede deshacer.`,
@@ -383,13 +448,23 @@ export default function EditTankScreen() {
     }
   }
 
+  const cardSurfaceStyle = {
+    borderColor: isDark ? theme.border : "rgba(15, 23, 42, 0.05)",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: isDark ? 0 : 0.05,
+    shadowRadius: 10,
+    elevation: isDark ? 0 : 2,
+  };
+
   if (!currentTank) {
     return (
       <ScreenLayout title="Tanque" showBackButton isScrollable={false}>
         {isTanksLoading || tanks.length === 0 ? (
-          <View className="mt-3 gap-2">
-            <Skeleton className="h-16 w-full rounded-xl" />
-            <Skeleton className="h-16 w-full rounded-xl" />
+          <View className="mt-3 gap-3">
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-12 w-full rounded-2xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
           </View>
         ) : (
           <EmptyState
@@ -413,219 +488,352 @@ export default function EditTankScreen() {
       ? theme.warning
       : theme.textTertiary;
 
-  const statusBg = isActive
-    ? theme.success + "14"
-    : isMaintenance
-      ? theme.warning + "14"
-      : theme.backgroundSelected;
+  const meterColor =
+    survivalRate !== null && survivalRate < 80 ? theme.warning : theme.success;
+
+  const headerRight = (
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Abrir mapa de traslados"
+        activeOpacity={0.75}
+        onPress={() =>
+          router.push({
+            pathname: "/tanks/[id]/map",
+            params: { id: String(currentTank.id) },
+          })
+        }
+        className="h-9 w-9 items-center justify-center rounded-full bg-backgroundSelected/80 dark:bg-backgroundElement-dark"
+      >
+        <MaterialCommunityIcons
+          name="map-marker-path"
+          size={18}
+          color={theme.primary}
+        />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Opciones del tanque"
+        activeOpacity={0.75}
+        onPress={() => setShowOptionsSheet(true)}
+        className="h-9 w-9 items-center justify-center rounded-full bg-backgroundSelected/80 dark:bg-backgroundElement-dark"
+      >
+        <MaterialCommunityIcons
+          name="dots-vertical"
+          size={19}
+          color={theme.textSecondary}
+        />
+      </TouchableOpacity>
+    </>
+  );
 
   return (
     <>
       <ScreenLayout
         title={`Tanque ${String(currentTank.tankNumber).padStart(2, "0")}`}
+        headerRight={headerRight}
         showBackButton={true}
         isScrollable
         refreshing={isRefreshing}
         onRefresh={handleRefresh}
       >
-        <View>
-          {/* ── Resumen principal del tanque ── */}
-          <View className="mb-3 overflow-hidden rounded-2xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark">
-            <View
-              style={{
-                backgroundColor: isActive
-                  ? survivalRate !== null && survivalRate < 80
-                    ? theme.warning
-                    : theme.success
-                  : isMaintenance
-                    ? theme.warning
-                    : theme.border,
-                height: 3,
-              }}
-            />
-
-            <View className="px-4 py-3.5">
-              <View className="flex-row items-center justify-between gap-2">
-                {isActive ? (
-                  <View className="shrink flex-row items-baseline gap-1.5">
-                    <Text className="text-3xl font-bold tracking-tight text-text dark:text-text-dark">
-                      {activeTankBatch?.currentQuantity != null
-                        ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
-                        : "--"}
-                    </Text>
-                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                      organismos
-                    </Text>
-                  </View>
-                ) : (
-                  <View>
-                    <Text className="text-base font-bold text-text dark:text-text-dark">
-                      {isMaintenance ? "En mantenimiento" : "Disponible para siembra"}
-                    </Text>
-                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                      {isMaintenance
-                        ? "Cambia el estado cuando termine la revisión"
-                        : "Sin lote activo actualmente"}
-                    </Text>
-                  </View>
-                )}
-
+        <View className="pt-1">
+          {/* ── Hero minimalista del tanque ── */}
+          <View
+            style={cardSurfaceStyle}
+            className="mb-4 rounded-2xl border bg-backgroundElement p-5 dark:bg-backgroundElement-dark"
+          >
+            {/* Fila superior: estado minimalista + fecha de siembra */}
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-1.5">
                 <View
-                  style={{ backgroundColor: statusBg }}
-                  className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1"
+                  style={{ backgroundColor: statusColor }}
+                  className="h-2 w-2 rounded-full"
+                />
+                <Text
+                  style={{ color: statusColor }}
+                  className="text-xs font-semibold"
                 >
-                  <View
-                    style={{ backgroundColor: statusColor }}
-                    className="h-1.5 w-1.5 rounded-full"
-                  />
-                  <Text
-                    style={{ color: statusColor }}
-                    className="text-xs font-semibold"
-                  >
-                    {statusConfig.label}
-                  </Text>
-                </View>
+                  {statusConfig.label}
+                </Text>
               </View>
 
-              {isActive && (
-                <>
-                  {survivalRate != null && (
-                    <View className="mt-3">
-                      <View className="mb-1 flex-row items-center justify-between">
-                        <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                          Supervivencia del lote
-                        </Text>
-                        <Text
-                          style={{
-                            color: survivalRate >= 80 ? theme.success : theme.warning,
-                          }}
-                          className="text-[11px] font-bold"
-                        >
-                          {survivalRate}%
-                        </Text>
-                      </View>
-                      <View className="h-1.5 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
-                        <View
-                          style={{
-                            width: `${survivalRate}%`,
-                            backgroundColor:
-                              survivalRate >= 80 ? theme.success : theme.warning,
-                          }}
-                          className="h-full rounded-full"
-                        />
-                      </View>
-                    </View>
-                  )}
+              {isActive && stockingDate && (
+                <Text className="text-xs text-textTertiary dark:text-textTertiary-dark">
+                  {stockingDate}
+                </Text>
+              )}
+            </View>
 
-                  <View className="mt-3 flex-row items-center gap-4 border-t border-border/60 pt-2.5 dark:border-border-dark/60">
-                    {daysInCulture != null && (
-                      <View className="flex-row items-center gap-1">
-                        <MaterialCommunityIcons
-                          name="clock-outline"
-                          size={13}
-                          color={theme.textTertiary}
-                        />
-                        <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                          Cultivo:{" "}
-                          <Text className="font-semibold text-text dark:text-text-dark">
-                            {daysInCulture} {daysInCulture === 1 ? "día" : "días"}
+            {/* Cifra principal */}
+            {isActive ? (
+              <View className="my-4">
+                <Text
+                  className="font-bold tracking-tight text-text dark:text-text-dark"
+                  style={{ fontSize: 36, lineHeight: 40 }}
+                >
+                  {activeTankBatch?.currentQuantity != null
+                    ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
+                    : "--"}
+                </Text>
+                <Text className="mt-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+                  {daysInCulture != null
+                    ? `organismos · ${daysInCulture} ${daysInCulture === 1 ? "día" : "días"} de cultivo`
+                    : "organismos vivos"}
+                </Text>
+              </View>
+            ) : (
+              <View className="my-4">
+                <Text className="text-xl font-semibold text-text dark:text-text-dark">
+                  {isMaintenance ? "En revisión técnica" : "Disponible para siembra"}
+                </Text>
+                <Text className="mt-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+                  {isMaintenance
+                    ? "Cambia el estado desde el menú (⋮) para volver a operar."
+                    : "Sin lote activo actualmente."}
+                </Text>
+              </View>
+            )}
+
+            {/* Barra segmentada de supervivencia */}
+            {isActive && survivalRate != null && (
+              <HeroSegmentedMeter
+                percent={survivalRate}
+                activeColor={meterColor}
+                inactiveColor={theme.backgroundSelected}
+                percentColor={survivalRate < 80 ? theme.warning : theme.text}
+              />
+            )}
+          </View>
+
+          {/* ── Única acción principal ── */}
+          {canRegisterMovement && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              activeOpacity={0.85}
+              onPress={() => setShowMovementSheet(true)}
+              className="mb-6 flex-row items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 dark:bg-primary-dark"
+            >
+              <MaterialCommunityIcons
+                name={statusConfig.form === "sowing" ? "sprout" : "plus"}
+                size={18}
+                color={theme.primaryForeground}
+              />
+              <Text className="text-sm font-semibold text-primaryForeground dark:text-primaryForeground-dark">
+                {statusConfig.form === "sowing"
+                  ? "Iniciar siembra"
+                  : "Registrar movimiento"}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {/* ── Movimientos (estilo minimalista tipo timeline) ── */}
+          <View className="mb-4">
+            <View className="mb-2.5 flex-row items-center justify-between">
+              <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                Movimientos
+              </Text>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Filtrar movimientos"
+                activeOpacity={0.7}
+                onPress={() => setShowFilterSheet(true)}
+                className="flex-row items-center gap-1 rounded-full px-2.5 py-1"
+                style={{
+                  backgroundColor: hasActiveFilter
+                    ? theme.primary + "16"
+                    : "transparent",
+                }}
+              >
+                <MaterialCommunityIcons
+                  name="tune-variant"
+                  size={14}
+                  color={hasActiveFilter ? theme.primary : theme.textSecondary}
+                />
+                <Text
+                  className={`text-xs font-medium ${
+                    hasActiveFilter
+                      ? "text-primary dark:text-primary-dark"
+                      : "text-textSecondary dark:text-textSecondary-dark"
+                  }`}
+                >
+                  Filtrar
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Chips discretos solo si hay un filtro activo */}
+            {hasActiveFilter && (
+              <View className="mb-2.5 flex-row flex-wrap items-center gap-1.5">
+                {isCustomBatchFilter && (
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setChosenBatch(null)}
+                    className="flex-row items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 dark:bg-primary-dark/15"
+                  >
+                    <Text className="text-[11px] font-medium text-primary dark:text-primary-dark">
+                      {selectedBatch ? getBatchLabel(selectedBatch) : "Todos los lotes"}
+                    </Text>
+                    <MaterialCommunityIcons
+                      name="close"
+                      size={12}
+                      color={theme.primary}
+                    />
+                  </TouchableOpacity>
+                )}
+
+                {selectedDate && (
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setSelectedDate(null)}
+                    className="flex-row items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 dark:bg-primary-dark/15"
+                  >
+                    <Text className="text-[11px] font-medium text-primary dark:text-primary-dark">
+                      {selectedDate.toLocaleDateString("es-MX", {
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </Text>
+                    <MaterialCommunityIcons
+                      name="close"
+                      size={12}
+                      color={theme.primary}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            <View
+              style={cardSurfaceStyle}
+              className="rounded-2xl border bg-backgroundElement px-4 py-2 dark:bg-backgroundElement-dark"
+            >
+              {isMovementLoading ? (
+                <ActivityIndicator className="py-6" size="small" color={theme.primary} />
+              ) : groupedMovements.length === 0 ? (
+                <View className="items-center justify-center py-7">
+                  <MaterialCommunityIcons
+                    name="calendar-blank-outline"
+                    size={22}
+                    color={theme.textTertiary}
+                  />
+                  <Text className="mt-1.5 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
+                    {selectedDate
+                      ? "Sin movimientos en esta fecha."
+                      : "Sin movimientos registrados."}
+                  </Text>
+                </View>
+              ) : (
+                groupedMovements.map((group, groupIndex) => (
+                  <View key={group.key}>
+                    <Text
+                      className={`pb-1 text-[10px] font-semibold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark ${
+                        groupIndex > 0 ? "pt-3" : "pt-2"
+                      }`}
+                    >
+                      {group.heading}
+                    </Text>
+
+                    {group.items.map((movement, index) => {
+                      const isTransfer = movement.movementType === MovementType.TRANSFER;
+                      const isSale = movement.movementType === MovementType.SALE;
+
+                      const iconColor = isTransfer
+                        ? theme.success
+                        : isSale
+                          ? theme.info
+                          : theme.danger;
+
+                      const iconName = isTransfer
+                        ? "swap-horizontal"
+                        : isSale
+                          ? "cart-outline"
+                          : "alert-circle-outline";
+
+                      return (
+                        <View
+                          key={movement.id}
+                          className={`flex-row items-center py-3 ${
+                            index > 0
+                              ? "border-t border-border/40 dark:border-border-dark/40"
+                              : ""
+                          }`}
+                        >
+                          <View
+                            style={{ backgroundColor: iconColor + "14" }}
+                            className="mr-3 h-8 w-8 items-center justify-center rounded-full"
+                          >
+                            <MaterialCommunityIcons
+                              name={iconName}
+                              size={15}
+                              color={iconColor}
+                            />
+                          </View>
+
+                          <View className="min-w-0 flex-1 pr-2">
+                            <Text
+                              className="text-[13px] font-medium text-text dark:text-text-dark"
+                              numberOfLines={1}
+                            >
+                              {getMovementLabel(movement)}
+                            </Text>
+                            <Text
+                              className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                              numberOfLines={1}
+                            >
+                              {getMovementMeta(movement)}
+                            </Text>
+                          </View>
+
+                          <Text className="text-[13px] font-semibold tabular-nums text-text dark:text-text-dark">
+                            {movement.quantity.toLocaleString("es-MX")}
                           </Text>
-                        </Text>
-                      </View>
-                    )}
-                    {stockingDate && (
-                      <View className="flex-row items-center gap-1">
-                        <MaterialCommunityIcons
-                          name="calendar-outline"
-                          size={13}
-                          color={theme.textTertiary}
-                        />
-                        <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
-                          {stockingDate}
-                        </Text>
-                      </View>
-                    )}
+                        </View>
+                      );
+                    })}
                   </View>
-                </>
+                ))
               )}
             </View>
           </View>
+        </View>
+      </ScreenLayout>
 
-          {/* ── Acciones principales ── */}
-          <View className="mb-4 flex-row gap-2">
-            <TouchableOpacity
-              activeOpacity={0.8}
-              disabled={!canRegisterMovement}
-              onPress={() => setShowMovementSheet(true)}
-              className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-3 py-3 ${
-                canRegisterMovement
-                  ? "bg-primary dark:bg-primary-dark"
-                  : "border border-border bg-backgroundSelected opacity-60 dark:border-border-dark dark:bg-backgroundSelected-dark"
-              }`}
-            >
-              <MaterialCommunityIcons
-                name={
-                  isMaintenance
-                    ? "wrench-outline"
-                    : statusConfig.form === "sowing"
-                      ? "sprout"
-                      : "plus"
-                }
-                size={16}
-                color={
-                  canRegisterMovement ? theme.primaryForeground : theme.textSecondary
-                }
-              />
-              <Text
-                className={`text-xs font-bold ${
-                  canRegisterMovement
-                    ? "text-primaryForeground dark:text-primaryForeground-dark"
-                    : "text-textSecondary dark:text-textSecondary-dark"
-                }`}
-              >
-                {isMaintenance
-                  ? "En mantenimiento"
-                  : statusConfig.form === "sowing"
-                    ? "Iniciar siembra"
-                    : "Registrar evento"}
-              </Text>
-            </TouchableOpacity>
+      {/* ── Bottom Sheet: Opciones del tanque (Estado, Lotes, Eliminar) ── */}
+      <Modal
+        visible={showOptionsSheet}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowOptionsSheet(false)}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <Pressable
+            className="absolute inset-0"
+            onPress={() => setShowOptionsSheet(false)}
+          />
+          <View className="rounded-t-3xl bg-backgroundElement px-5 pb-8 pt-3 dark:bg-backgroundElement-dark">
+            <View className="mb-4 items-center">
+              <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+            </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() =>
-                router.push({
-                  pathname: "/tanks/[id]/map",
-                  params: { id: String(currentTank.id) },
-                })
-              }
-              className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-backgroundElement px-3 py-3 dark:border-border-dark dark:bg-backgroundElement-dark"
-            >
-              <MaterialCommunityIcons
-                name="map-marker-path"
-                size={16}
-                color={theme.primary}
-              />
-              <Text className="text-xs font-bold text-text dark:text-text-dark">
-                Mapa de traslados
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* ── Estado operativo ── */}
-          <View className="mb-4">
-            <View className="mb-1.5 flex-row items-center justify-between">
-              <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-                Estado del tanque
+            <View className="mb-4 flex-row items-center justify-between">
+              <Text className="text-base font-bold text-text dark:text-text-dark">
+                Opciones · Tanque {String(currentTank.tankNumber).padStart(2, "0")}
               </Text>
               {isSavingStatus && (
-                <Text className="text-[11px] font-medium text-primary dark:text-primary-dark">
+                <Text className="text-xs font-medium text-primary dark:text-primary-dark">
                   Guardando...
                 </Text>
               )}
             </View>
 
-            <View className="flex-row rounded-xl border border-border bg-backgroundElement p-1 dark:border-border-dark dark:bg-backgroundElement-dark">
+            {/* Cambiar estado */}
+            <Text className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
+              Estado operativo
+            </Text>
+            <View className="mb-5 flex-row rounded-xl border border-border bg-background p-1 dark:border-border-dark dark:bg-background-dark">
               {[
                 { value: TankStatus.ACTIVE, label: "Activo" },
                 { value: TankStatus.EMPTY, label: "Vacío" },
@@ -636,10 +844,11 @@ export default function EditTankScreen() {
                   <TouchableOpacity
                     key={opt.value}
                     disabled={isSavingStatus}
+                    activeOpacity={0.75}
                     onPress={() => requestStatusChange(opt.value)}
                     className={`flex-1 items-center justify-center rounded-lg py-2 ${
                       isSelected
-                        ? "bg-backgroundSelected dark:bg-backgroundSelected-dark"
+                        ? "bg-backgroundElement dark:bg-backgroundSelected-dark"
                         : "bg-transparent"
                     }`}
                   >
@@ -656,39 +865,37 @@ export default function EditTankScreen() {
                 );
               })}
             </View>
-          </View>
 
-          {/* ── Acceso a Lotes ── */}
-          <View className="mb-4">
+            {/* Historial de lotes */}
             <TouchableOpacity
+              accessibilityRole="button"
               activeOpacity={0.75}
-              onPress={() => router.push(`/tanks/${id}/batches`)}
-              className="flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3.5 py-3 dark:border-border-dark dark:bg-backgroundElement-dark"
+              onPress={() => {
+                setShowOptionsSheet(false);
+                router.push(`/tanks/${id}/batches`);
+              }}
+              className="mb-2 flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-3 dark:border-border-dark dark:bg-background-dark"
             >
-              <View className="flex-row items-center gap-2.5">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-primary/10 dark:bg-primary-dark/15">
-                  <MaterialCommunityIcons
-                    name="format-list-bulleted"
-                    size={16}
-                    color={theme.primary}
-                  />
-                </View>
+              <View className="flex-row items-center gap-3">
+                <MaterialCommunityIcons
+                  name="layers-outline"
+                  size={19}
+                  color={theme.primary}
+                />
                 <View>
-                  <Text className="text-xs font-bold text-text dark:text-text-dark">
+                  <Text className="text-sm font-semibold text-text dark:text-text-dark">
                     Historial de lotes
                   </Text>
-                  <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                    Ver siembras activas y cosechadas
+                  <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                    Siembras activas y cosechadas
                   </Text>
                 </View>
               </View>
 
               <View className="flex-row items-center gap-1.5">
-                <View className="rounded-full bg-backgroundSelected px-2 py-0.5 dark:bg-backgroundSelected-dark">
-                  <Text className="text-[11px] font-bold text-textSecondary dark:text-textSecondary-dark">
-                    {tankBatches.length}
-                  </Text>
-                </View>
+                <Text className="text-xs font-semibold text-textSecondary dark:text-textSecondary-dark">
+                  {tankBatches.length}
+                </Text>
                 <MaterialCommunityIcons
                   name="chevron-right"
                   size={18}
@@ -696,219 +903,136 @@ export default function EditTankScreen() {
                 />
               </View>
             </TouchableOpacity>
-          </View>
 
-          {/* ── Historial de movimientos (agrupado por fecha) ── */}
-          <View className="mb-5">
-            <View className="mb-2 flex-row items-center justify-between">
-              <Text className="text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-                Movimientos {selectedDate ? "del día" : "recientes"}
-              </Text>
-
-              <View className="flex-row items-center gap-1.5">
-                {selectedDate && (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Ver todos los días"
-                    onPress={() => setSelectedDate(null)}
-                    className="rounded-lg bg-primary/10 px-2 py-1 dark:bg-primary-dark/15"
-                  >
-                    <Text className="text-[11px] font-semibold text-primary dark:text-primary-dark">
-                      Ver todos
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Filtrar movimientos por fecha"
-                  onPress={() => setShowDatePicker(true)}
-                  className="flex-row items-center gap-1 rounded-lg border border-border bg-backgroundElement px-2.5 py-1 dark:border-border-dark dark:bg-backgroundElement-dark"
-                >
-                  <MaterialCommunityIcons
-                    name="calendar-range"
-                    size={13}
-                    color={theme.primary}
-                  />
-                  <Text className="text-[11px] font-semibold text-text dark:text-text-dark">
-                    {selectedDate
-                      ? selectedDate.toLocaleDateString("es-MX", {
-                          day: "numeric",
-                          month: "short",
-                        })
-                      : "Filtrar fecha"}
-                  </Text>
-                  <MaterialCommunityIcons
-                    name="chevron-down"
-                    size={13}
-                    color={theme.textSecondary}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
+            {/* Eliminar tanque */}
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Cambiar lote del historial"
-              onPress={() => setShowBatchPicker(true)}
-              className="mb-2 flex-row items-center justify-between rounded-xl border border-border bg-backgroundElement px-3 py-2 dark:border-border-dark dark:bg-backgroundElement-dark"
-            >
-              <View className="flex-1 flex-row items-center gap-2">
-                <MaterialCommunityIcons
-                  name="layers-outline"
-                  size={14}
-                  color={theme.primary}
-                />
-                <Text
-                  numberOfLines={1}
-                  className="flex-1 text-xs font-semibold text-text dark:text-text-dark"
-                >
-                  {selectedBatch ? getBatchLabel(selectedBatch) : "Histórico completo"}
-                </Text>
-              </View>
-              <MaterialCommunityIcons
-                name="chevron-down"
-                size={15}
-                color={theme.textSecondary}
-              />
-            </TouchableOpacity>
-
-            <View className="rounded-2xl border border-border bg-backgroundElement px-3.5 py-1.5 dark:border-border-dark dark:bg-backgroundElement-dark">
-              {isMovementLoading ? (
-                <ActivityIndicator className="py-5" size="small" color={theme.primary} />
-              ) : groupedMovements.length === 0 ? (
-                <View className="items-center justify-center py-6">
-                  <MaterialCommunityIcons
-                    name="calendar-blank-outline"
-                    size={24}
-                    color={theme.textTertiary}
-                  />
-                  <Text className="mt-1.5 text-center text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
-                    {selectedDate
-                      ? "Sin movimientos en esta fecha."
-                      : selectedBatchId
-                        ? "Este lote aún no tiene movimientos."
-                        : "Este tanque aún no tiene movimientos."}
-                  </Text>
-                  {selectedDate && (
-                    <TouchableOpacity
-                      onPress={() => setSelectedDate(null)}
-                      className="mt-2"
-                    >
-                      <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
-                        Mostrar todos los recientes
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                groupedMovements.map((group, groupIndex) => (
-                  <View key={group.key} className={groupIndex > 0 ? "mt-2" : undefined}>
-                    <View
-                      className={`py-1.5 ${
-                        groupIndex > 0
-                          ? "border-t border-border/60 pt-2.5 dark:border-border-dark/60"
-                          : ""
-                      }`}
-                    >
-                      <Text className="text-[10px] font-bold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
-                        {group.heading}
-                      </Text>
-                    </View>
-
-                    {group.items.map((movement, index) => {
-                      const isTransfer = movement.movementType === MovementType.TRANSFER;
-                      const isSale = movement.movementType === MovementType.SALE;
-
-                      const iconColor = isTransfer
-                        ? theme.success
-                        : isSale
-                          ? theme.info
-                          : theme.danger;
-
-                      const iconName = isTransfer
-                        ? "swap-horizontal"
-                        : isSale
-                          ? "cart-outline"
-                          : "skull-outline";
-
-                      return (
-                        <View
-                          key={movement.id}
-                          className={`flex-row items-start py-2.5 ${
-                            index > 0
-                              ? "border-t border-border/40 dark:border-border-dark/40"
-                              : ""
-                          }`}
-                        >
-                          <View
-                            style={{ backgroundColor: iconColor + "18" }}
-                            className="mr-2.5 h-8 w-8 items-center justify-center rounded-lg"
-                          >
-                            <MaterialCommunityIcons
-                              name={iconName}
-                              size={16}
-                              color={iconColor}
-                            />
-                          </View>
-
-                          <View className="flex-1">
-                            <View className="flex-row items-center justify-between gap-2">
-                              <Text className="text-xs font-bold text-text dark:text-text-dark">
-                                {getMovementLabel(movement)}
-                              </Text>
-                              <Text className="text-xs font-bold text-text dark:text-text-dark">
-                                {movement.quantity.toLocaleString("es-MX")} org.
-                              </Text>
-                            </View>
-
-                            <Text className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark">
-                              {getMovementDescription(movement)}
-                              {selectedBatchId === null
-                                ? ` · ${getBatchLabel(
-                                    getMovementBatchForTank(movement, id),
-                                  )}`
-                                : ""}
-                              {" · "}
-                              {new Date(movement.movementDate).toLocaleTimeString(
-                                "es-MX",
-                                {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                },
-                              )}
-                            </Text>
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ))
-              )}
-            </View>
-          </View>
-
-          <View className="mb-2 border-t border-border/60 pt-4 dark:border-border-dark/60">
-            <Button
-              title="Eliminar estanque"
-              variant="dangerOutline"
+              activeOpacity={0.75}
+              disabled={isDeleting}
               onPress={confirmDeleteTank}
-              loading={isDeleting}
-              icon={
-                !isDeleting ? (
-                  <MaterialCommunityIcons
-                    name="trash-can-outline"
-                    size={15}
-                    color={theme.danger}
-                  />
-                ) : undefined
-              }
-            />
+              className="mt-2 flex-row items-center gap-3 rounded-xl px-3.5 py-3"
+            >
+              <MaterialCommunityIcons
+                name="trash-can-outline"
+                size={19}
+                color={theme.danger}
+              />
+              <Text className="text-sm font-semibold text-danger dark:text-danger-dark">
+                {isDeleting ? "Eliminando..." : "Eliminar tanque"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
-      </ScreenLayout>
+      </Modal>
 
-      {/* ── Bottom Sheet para Siembra / Eventos diarios ── */}
+      {/* ── Bottom Sheet: Filtrar movimientos (Lote + Fecha) ── */}
+      <Modal
+        visible={showFilterSheet}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowFilterSheet(false)}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <Pressable
+            className="absolute inset-0"
+            onPress={() => setShowFilterSheet(false)}
+          />
+          <View className="rounded-t-3xl bg-backgroundElement px-5 pb-8 pt-3 dark:bg-backgroundElement-dark">
+            <View className="mb-4 items-center">
+              <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+            </View>
+
+            <View className="mb-4 flex-row items-center justify-between">
+              <Text className="text-base font-bold text-text dark:text-text-dark">
+                Filtrar movimientos
+              </Text>
+              {hasActiveFilter && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setChosenBatch(null);
+                    setSelectedDate(null);
+                    setShowFilterSheet(false);
+                  }}
+                >
+                  <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                    Restablecer
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <View className="gap-2.5">
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  setShowFilterSheet(false);
+                  setShowBatchPicker(true);
+                }}
+                className="flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-3 dark:border-border-dark dark:bg-background-dark"
+              >
+                <View className="flex-row items-center gap-3">
+                  <MaterialCommunityIcons
+                    name="layers-outline"
+                    size={18}
+                    color={theme.primary}
+                  />
+                  <View>
+                    <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                      Lote
+                    </Text>
+                    <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                      {selectedBatch ? getBatchLabel(selectedBatch) : "Histórico completo"}
+                    </Text>
+                  </View>
+                </View>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={18}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  setShowFilterSheet(false);
+                  setShowDatePicker(true);
+                }}
+                className="flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-3 dark:border-border-dark dark:bg-background-dark"
+              >
+                <View className="flex-row items-center gap-3">
+                  <MaterialCommunityIcons
+                    name="calendar-range"
+                    size={18}
+                    color={theme.primary}
+                  />
+                  <View>
+                    <Text className="text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                      Fecha
+                    </Text>
+                    <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                      {selectedDate
+                        ? selectedDate.toLocaleDateString("es-MX", {
+                            day: "numeric",
+                            month: "long",
+                            year: "numeric",
+                          })
+                        : "Todos los días"}
+                    </Text>
+                  </View>
+                </View>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={18}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Bottom Sheet: Siembra / Eventos diarios ── */}
       <Modal
         visible={showMovementSheet}
         transparent
@@ -936,7 +1060,7 @@ export default function EditTankScreen() {
                     <Text className="text-lg font-bold text-text dark:text-text-dark">
                       {statusConfig.form === "sowing"
                         ? "Iniciar siembra"
-                        : "Registrar evento"}
+                        : "Registrar movimiento"}
                     </Text>
                     <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
                       Tanque {String(currentTank.tankNumber).padStart(2, "0")}

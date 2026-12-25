@@ -208,7 +208,7 @@ export default function MovementForm({
       {formType === "daily" && (
         <View className="mb-4">
           <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
-            Tipo de evento
+            Tipo de movimiento
           </Text>
 
           <View className="flex-row gap-2">
