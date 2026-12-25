@@ -3,7 +3,7 @@ import { cn } from "@/core/utils/cn";
 import { formatQuantity } from "@/core/utils/format";
 import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 type BatchScopePickerProps = {
     visible: boolean;
@@ -56,15 +56,15 @@ export default function BatchScopePicker({
                 activeOpacity={0.75}
                 onPress={() => onSelect(batch.id)}
                 className={cn(
-                    "mb-1.5 flex-row items-center rounded-xl border px-3 py-2.5",
+                    "mb-2 flex-row items-center rounded-xl border px-3.5 py-3",
                     isSelected
-                        ? "border-primary bg-primary/10"
-                        : "border-border bg-backgroundSelected/50 dark:border-border-dark dark:bg-backgroundSelected-dark/50",
+                        ? "border-primary/40 bg-primary/10 dark:border-primary-dark/40 dark:bg-primary-dark/15"
+                        : "border-border bg-background dark:border-border-dark dark:bg-background-dark",
                 )}
             >
                 <View
                     className={cn(
-                        "mr-2.5 h-8 w-8 items-center justify-center rounded-lg",
+                        "mr-3 h-8 w-8 items-center justify-center rounded-full",
                         isActive ? "bg-success/15" : "bg-textTertiary/15",
                     )}
                 >
@@ -76,7 +76,14 @@ export default function BatchScopePicker({
                 </View>
 
                 <View className="flex-1">
-                    <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                    <Text
+                        className={cn(
+                            "text-sm font-semibold",
+                            isSelected
+                                ? "text-primary dark:text-primary-dark"
+                                : "text-text dark:text-text-dark",
+                        )}
+                    >
                         {new Date(batch.stockingDate).toLocaleDateString("es-MX", {
                             day: "numeric",
                             month: "short",
@@ -85,7 +92,7 @@ export default function BatchScopePicker({
                     </Text>
                     <Text
                         numberOfLines={1}
-                        className="text-[10px] text-textSecondary dark:text-textSecondary-dark"
+                        className="text-xs text-textSecondary dark:text-textSecondary-dark"
                     >
                         {getBatchStatusLabel(batch)} ·{" "}
                         {formatQuantity(batch.initialQuantity)} org.
@@ -94,7 +101,7 @@ export default function BatchScopePicker({
 
                 {isSelected && (
                     <MaterialCommunityIcons
-                        name="check-circle"
+                        name="check"
                         size={18}
                         color={theme.primary}
                     />
@@ -110,15 +117,21 @@ export default function BatchScopePicker({
             animationType="fade"
             onRequestClose={onClose}
         >
-            <View className="flex-1 justify-center bg-black/50 px-6">
-                <View className="max-h-[80%] rounded-2xl border border-border bg-backgroundElement p-5 dark:border-border-dark dark:bg-backgroundElement-dark">
-                    <View className="mb-1 flex-row items-start justify-between">
+            <View className="flex-1 justify-end bg-black/50">
+                <Pressable className="absolute inset-0" onPress={onClose} />
+
+                <View className="max-h-[75%] rounded-t-3xl bg-backgroundElement px-5 pb-8 pt-3 dark:bg-backgroundElement-dark">
+                    <View className="mb-4 items-center">
+                        <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+                    </View>
+
+                    <View className="mb-4 flex-row items-center justify-between">
                         <View className="flex-1">
-                            <Text className="text-lg font-bold text-text dark:text-text-dark">
-                                Historial por lote
+                            <Text className="text-base font-bold text-text dark:text-text-dark">
+                                Seleccionar lote
                             </Text>
-                            <Text className="mt-0.5 text-sm text-textSecondary dark:text-textSecondary-dark">
-                                Elige el lote que quieres consultar
+                            <Text className="mt-0.5 text-xs text-textSecondary dark:text-textSecondary-dark">
+                                Filtra los movimientos por lote del tanque
                             </Text>
                         </View>
 
@@ -127,20 +140,17 @@ export default function BatchScopePicker({
                             accessibilityLabel="Cerrar"
                             hitSlop={8}
                             onPress={onClose}
-                            className="h-8 w-8 items-center justify-center rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark"
+                            className="h-9 w-9 items-center justify-center rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark"
                         >
                             <MaterialCommunityIcons
                                 name="close"
-                                size={18}
+                                size={19}
                                 color={theme.textSecondary}
                             />
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView
-                        className="mt-4"
-                        showsVerticalScrollIndicator={false}
-                    >
+                    <ScrollView showsVerticalScrollIndicator={false}>
                         <TouchableOpacity
                             accessibilityRole="button"
                             accessibilityState={{ selected: selectedBatchId === null }}
@@ -148,13 +158,13 @@ export default function BatchScopePicker({
                             activeOpacity={0.75}
                             onPress={() => onSelect(null)}
                             className={cn(
-                                "mb-1.5 flex-row items-center rounded-xl border px-3 py-2.5",
+                                "mb-2 flex-row items-center rounded-xl border px-3.5 py-3",
                                 selectedBatchId === null
-                                    ? "border-primary bg-primary/10"
-                                    : "border-border bg-backgroundSelected/50 dark:border-border-dark dark:bg-backgroundSelected-dark/50",
+                                    ? "border-primary/40 bg-primary/10 dark:border-primary-dark/40 dark:bg-primary-dark/15"
+                                    : "border-border bg-background dark:border-border-dark dark:bg-background-dark",
                             )}
                         >
-                            <View className="mr-2.5 h-8 w-8 items-center justify-center rounded-lg bg-textTertiary/15">
+                            <View className="mr-3 h-8 w-8 items-center justify-center rounded-full bg-textTertiary/15">
                                 <MaterialCommunityIcons
                                     name="history"
                                     size={16}
@@ -163,17 +173,24 @@ export default function BatchScopePicker({
                             </View>
 
                             <View className="flex-1">
-                                <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                                <Text
+                                    className={cn(
+                                        "text-sm font-semibold",
+                                        selectedBatchId === null
+                                            ? "text-primary dark:text-primary-dark"
+                                            : "text-text dark:text-text-dark",
+                                    )}
+                                >
                                     Histórico completo
                                 </Text>
-                                <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
+                                <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
                                     Todos los lotes del tanque
                                 </Text>
                             </View>
 
                             {selectedBatchId === null && (
                                 <MaterialCommunityIcons
-                                    name="check-circle"
+                                    name="check"
                                     size={18}
                                     color={theme.primary}
                                 />
@@ -182,7 +199,7 @@ export default function BatchScopePicker({
 
                         {activeBatch && (
                             <>
-                                <Text className="mb-1.5 mt-3 text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+                                <Text className="mb-2 mt-3 text-[10px] font-semibold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
                                     Lote actual
                                 </Text>
                                 {renderBatch(activeBatch)}
@@ -191,7 +208,7 @@ export default function BatchScopePicker({
 
                         {previousBatches.length > 0 && (
                             <>
-                                <Text className="mb-1.5 mt-3 text-[10px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+                                <Text className="mb-2 mt-3 text-[10px] font-semibold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
                                     Lotes anteriores
                                 </Text>
                                 {previousBatches.map(renderBatch)}

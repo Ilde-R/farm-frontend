@@ -1,9 +1,7 @@
-import Button from "@/core/components/ui/button";
-import Card from "@/core/components/ui/card";
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
+import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
-import StatusPill, { type StatusPillTone } from "@/core/components/ui/status-pill";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -13,26 +11,10 @@ import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, memo, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 
-type StatusPresentation = {
-  label: string;
-  tone: StatusPillTone;
-};
-
-const BATCH_STATUS_PRESENTATION: Record<string, StatusPresentation> = {
-  [BatchStatus.ACTIVE]: { label: "Activo", tone: "success" },
-  [BatchStatus.HARVESTED]: { label: "Cosechado", tone: "neutral" },
-};
-
-const FALLBACK_STATUS: StatusPresentation = { label: "—", tone: "neutral" };
-
-function getBatchStatusPresentation(
-  status: Batch["batchesStatus"],
-): StatusPresentation {
-  return BATCH_STATUS_PRESENTATION[status] ?? FALLBACK_STATUS;
-}
+const BATCH_METER_SEGMENTS = 18;
 
 function getDaysInCulture(stockingDate: string, endDate?: string | null) {
   const start = new Date(stockingDate).getTime();
@@ -58,18 +40,22 @@ function getBatchMeta(batch: Batch) {
 
 interface BatchRowProps {
   batch: Batch;
+  isFirst: boolean;
   harvestingId: string | null;
   onHarvest: (batch: Batch) => void;
 }
 
 const BatchRow = memo(function BatchRow({
   batch,
+  isFirst,
   harvestingId,
   onHarvest,
 }: BatchRowProps) {
   const theme = useTheme();
-  const status = getBatchStatusPresentation(batch.batchesStatus);
   const isActive = batch.batchesStatus === BatchStatus.ACTIVE;
+  const statusLabel = isActive ? "Activo" : "Cosechado";
+  const statusColor = isActive ? theme.success : theme.textTertiary;
+
   const survivalRate =
     batch.initialQuantity > 0
       ? Math.min(
@@ -81,90 +67,112 @@ const BatchRow = memo(function BatchRow({
         )
       : null;
 
-  return (
-    <Card className="mb-2.5 p-3.5">
-      <View className="flex-row items-start justify-between gap-2">
-        <View className="flex-1">
-          <View className="flex-row items-center gap-1.5">
-            <MaterialCommunityIcons
-              name="calendar-blank-outline"
-              size={13}
-              color={theme.textTertiary}
-            />
-            <Text
-              numberOfLines={1}
-              className="flex-1 text-[11px] text-textSecondary dark:text-textSecondary-dark"
-            >
-              Sembrado el {formatDate(batch.stockingDate)}
-            </Text>
-          </View>
+  const filledCount =
+    survivalRate != null
+      ? Math.round((survivalRate / 100) * BATCH_METER_SEGMENTS)
+      : 0;
+  const meterColor =
+    survivalRate != null && survivalRate < 80 ? theme.warning : theme.success;
 
+  return (
+    <View
+      className={`py-4 ${
+        isFirst ? "" : "border-t border-border/60 dark:border-border-dark/60"
+      }`}
+    >
+      {/* Fila superior: fecha de siembra + estado minimalista */}
+      <View className="flex-row items-start justify-between gap-3">
+        <View className="min-w-0 flex-1">
           <Text
             numberOfLines={1}
-            className="mt-1 text-[11px] text-textSecondary dark:text-textSecondary-dark"
+            className="text-sm font-semibold text-text dark:text-text-dark"
+          >
+            Siembra · {formatDate(batch.stockingDate)}
+          </Text>
+          <Text
+            numberOfLines={1}
+            className="mt-0.5 text-xs text-textSecondary dark:text-textSecondary-dark"
           >
             {getBatchMeta(batch)}
           </Text>
         </View>
 
-        <StatusPill label={status.label} tone={status.tone} />
+        <View className="flex-row items-center gap-1.5 pt-0.5">
+          <View
+            style={{ backgroundColor: statusColor }}
+            className="h-1.5 w-1.5 rounded-full"
+          />
+          <Text
+            style={{ color: statusColor }}
+            className="text-xs font-semibold"
+          >
+            {statusLabel}
+          </Text>
+        </View>
       </View>
 
-      <View className="mt-2.5 flex-row rounded-lg bg-background p-2.5 dark:bg-background-dark">
-        <View className="flex-1">
-          <Text className="text-[9px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+      {/* Métricas inline sin cajas anidadas */}
+      <View className="mt-3.5 flex-row gap-6">
+        <View>
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
             Inicial
           </Text>
-          <Text className="mt-0.5 text-[15px] font-bold text-text dark:text-text-dark">
+          <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
             {formatQuantity(batch.initialQuantity)}
           </Text>
         </View>
 
-        <View className="mx-2.5 w-px bg-border dark:bg-border-dark" />
-
-        <View className="flex-1">
-          <Text className="text-[9px] font-semibold uppercase tracking-wide text-textTertiary dark:text-textTertiary-dark">
+        <View>
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
             Actual
           </Text>
-          <Text className="mt-0.5 text-[15px] font-bold text-text dark:text-text-dark">
+          <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
             {formatQuantity(batch.currentQuantity)}
           </Text>
         </View>
       </View>
 
+      {/* Barra segmentada de supervivencia */}
       {survivalRate != null && (
-        <View className="mt-2">
-          <View className="mb-1 flex-row items-center justify-between">
-            <Text className="text-[10px] text-textSecondary dark:text-textSecondary-dark">
+        <View className="mt-3">
+          <View className="mb-1.5 flex-row items-center justify-between">
+            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
               Supervivencia
             </Text>
-            <Text className="text-[10px] font-semibold text-text dark:text-text-dark">
+            <Text
+              style={{ color: survivalRate < 80 ? theme.warning : theme.text }}
+              className="text-[11px] font-semibold tabular-nums"
+            >
               {survivalRate}%
             </Text>
           </View>
-          <View className="h-1 w-full overflow-hidden rounded-full bg-backgroundSelected dark:bg-backgroundSelected-dark">
-            <View
-              style={{
-                width: `${survivalRate}%`,
-                backgroundColor:
-                  survivalRate >= 80 ? theme.success : theme.warning,
-              }}
-              className="h-full rounded-full"
-            />
+          <View className="flex-row items-center gap-[3px]">
+            {Array.from({ length: BATCH_METER_SEGMENTS }, (_, index) => (
+              <View
+                key={index}
+                style={{
+                  height: 10,
+                  borderRadius: 2,
+                  backgroundColor:
+                    index < filledCount ? meterColor : theme.backgroundSelected,
+                }}
+                className="flex-1"
+              />
+            ))}
           </View>
         </View>
       )}
 
       {isActive && (
         <Button
-          title="Cosechar"
+          title="Cosechar lote"
           variant="ghost"
           size="sm"
           loading={harvestingId === batch.id}
           disabled={harvestingId !== null}
           accessibilityLabel={`Cosechar lote del ${formatDate(batch.stockingDate)}`}
           onPress={() => onHarvest(batch)}
-          className="mt-2.5 bg-primary/10 py-1.5 dark:bg-primary-dark/10"
+          className="mt-3.5 rounded-xl bg-primary/10 py-2.5 dark:bg-primary-dark/15"
           icon={
             harvestingId === batch.id ? undefined : (
               <MaterialCommunityIcons
@@ -176,7 +184,7 @@ const BatchRow = memo(function BatchRow({
           }
         />
       )}
-    </Card>
+    </View>
   );
 });
 
@@ -279,7 +287,7 @@ export default function TankBatchesScreen() {
 
   return (
     <ScreenLayout
-      title={`Lotes${tank ? ` · Tanque ${tank.tankNumber}` : ""}`}
+      title={`Lotes${tank ? ` · T-${String(tank.tankNumber).padStart(2, "0")}` : ""}`}
       showBackButton
       isScrollable
       refreshing={isRefreshing}
@@ -288,54 +296,39 @@ export default function TankBatchesScreen() {
       <View className="pb-8">
         {showSkeletons && (
           <View>
-            <Skeleton className="mb-2.5 h-3 w-24 rounded-md" />
-
             {[0, 1, 2].map((index) => (
               <View
                 key={index}
-                className="mb-2.5 rounded-2xl border border-border bg-backgroundElement p-3.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+                className={`py-4 ${
+                  index > 0
+                    ? "border-t border-border/60 dark:border-border-dark/60"
+                    : ""
+                }`}
               >
-                <View className="flex-row items-start justify-between gap-2">
-                  <View className="flex-1">
-                    <Skeleton className="h-3 w-36 rounded-md" />
+                <View className="flex-row items-start justify-between">
+                  <View>
+                    <Skeleton className="h-4 w-36 rounded-md" />
                     <Skeleton className="mt-1.5 h-3 w-24 rounded-md" />
                   </View>
-                  <Skeleton className="h-6 w-16 rounded-full" />
+                  <Skeleton className="h-3.5 w-16 rounded-md" />
                 </View>
-
-                <View className="mt-2.5 flex-row rounded-lg bg-background p-2.5 dark:bg-background-dark">
-                  <View className="flex-1">
-                    <Skeleton className="h-2.5 w-10 rounded-md" />
-                    <Skeleton className="mt-1 h-4 w-20 rounded-md" />
-                  </View>
-                  <View className="mx-2.5 w-px bg-border dark:bg-border-dark" />
-                  <View className="flex-1">
-                    <Skeleton className="h-2.5 w-10 rounded-md" />
-                    <Skeleton className="mt-1 h-4 w-20 rounded-md" />
-                  </View>
+                <View className="mt-4 flex-row gap-6">
+                  <Skeleton className="h-8 w-20 rounded-md" />
+                  <Skeleton className="h-8 w-20 rounded-md" />
                 </View>
-
-                <View className="mt-2">
-                  <View className="mb-1 flex-row items-center justify-between">
-                    <Skeleton className="h-2.5 w-16 rounded-md" />
-                    <Skeleton className="h-2.5 w-8 rounded-md" />
-                  </View>
-                  <Skeleton className="h-1 w-full rounded-full" />
-                </View>
-
-                <Skeleton className="mt-2.5 h-8 w-full rounded-lg" />
+                <Skeleton className="mt-3 h-3 w-full rounded-md" />
               </View>
             ))}
           </View>
         )}
 
         {!showSkeletons && loadError && (
-          <View className="mb-3 flex-row items-center rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 dark:border-danger-dark/30">
-            <Text className="flex-1 text-[11px] text-danger dark:text-danger-dark">
+          <View className="mb-3 flex-row items-center rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5 dark:border-danger-dark/30">
+            <Text className="flex-1 text-xs text-danger dark:text-danger-dark">
               {loadError}
             </Text>
             <Pressable accessibilityRole="button" hitSlop={8} onPress={handleRetry}>
-              <Text className="ml-2 text-[11px] font-semibold text-primary dark:text-primary-dark">
+              <Text className="ml-2 text-xs font-semibold text-primary dark:text-primary-dark">
                 Reintentar
               </Text>
             </Pressable>
@@ -347,13 +340,13 @@ export default function TankBatchesScreen() {
             icon="clipboard-text-outline"
             title="Sin lotes registrados"
             description="Este tanque todavía no tiene lotes."
-            actionLabel={id ? "Sembrar lote" : undefined}
+            actionLabel={id ? "Iniciar siembra" : undefined}
             onAction={
               id
                 ? () =>
                     router.push({
                       pathname: "/tanks/[id]/edit",
-                      params: { id },
+                      params: { id, action: "sowing" },
                     })
                 : undefined
             }
@@ -362,12 +355,12 @@ export default function TankBatchesScreen() {
         )}
 
         {!showSkeletons && tankBatches.length > 0 && (
-          <View className="mb-2.5 flex-row items-center justify-between">
-            <Text className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+          <View className="mb-1 flex-row items-center justify-between border-b border-border/60 pb-2.5 dark:border-border-dark/60">
+            <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
               {tankBatches.length} {tankBatches.length === 1 ? "lote" : "lotes"}
             </Text>
             {activeCount > 0 && (
-              <Text className="text-[11px] font-medium text-success dark:text-success-dark">
+              <Text className="text-xs font-semibold text-success dark:text-success-dark">
                 {activeCount} activo{activeCount === 1 ? "" : "s"}
               </Text>
             )}
@@ -375,10 +368,11 @@ export default function TankBatchesScreen() {
         )}
 
         {!showSkeletons &&
-          tankBatches.map((batch) => (
+          tankBatches.map((batch, index) => (
             <BatchRow
               key={batch.id}
               batch={batch}
+              isFirst={index === 0}
               harvestingId={harvestingId}
               onHarvest={handleHarvest}
             />

@@ -64,7 +64,7 @@ export default function LoginScreen() {
     <ScreenLayout isScrollable={false}>
       <View className="flex-1 justify-center px-1">
         <View className="items-center">
-          <View className="mb-5 h-16 w-16 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-primary/30">
+          <View className="mb-5 h-16 w-16 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-primary/30 dark:bg-primary-dark">
             <MaterialCommunityIcons name="leaf" size={32} color={theme.primaryForeground} />
           </View>
           <Text className="text-3xl font-bold tracking-tight text-text dark:text-text-dark">

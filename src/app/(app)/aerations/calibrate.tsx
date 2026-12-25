@@ -1,6 +1,5 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
-import Card from "@/core/components/ui/card";
 import EmptyState from "@/core/components/ui/empty-state";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
@@ -17,21 +16,23 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useMemo, useState } from "react";
 import { Alert, Text, TouchableOpacity, View } from "react-native";
 
-interface CalibrationCardProps {
+interface CalibrationRowProps {
   blowerId: string;
   name: string;
   currentScaleFactor: number;
   livePsi: number | null;
+  isFirst: boolean;
   onSaved: (blowerId: string, scaleFactor: number) => void;
 }
 
-function CalibrationCard({
+function CalibrationRow({
   blowerId,
   name,
   currentScaleFactor,
   livePsi,
+  isFirst,
   onSaved,
-}: CalibrationCardProps) {
+}: CalibrationRowProps) {
   const toast = useToast();
   const [input, setInput] = useState(() => String(currentScaleFactor));
   const [prevFactor, setPrevFactor] = useState(currentScaleFactor);
@@ -78,9 +79,7 @@ function CalibrationCard({
       nextValue < SCALE_FACTOR_MIN ||
       nextValue > SCALE_FACTOR_MAX
     ) {
-      setError(
-        `Debe estar entre ${SCALE_FACTOR_MIN} y ${SCALE_FACTOR_MAX}.`,
-      );
+      setError(`Debe estar entre ${SCALE_FACTOR_MIN} y ${SCALE_FACTOR_MAX}.`);
       return;
     }
 
@@ -101,8 +100,12 @@ function CalibrationCard({
   }
 
   return (
-    <Card className="mb-4">
-      <View className="mb-3 flex-row items-start justify-between gap-3">
+    <View
+      className={`py-5 ${
+        isFirst ? "pt-2" : "border-t border-border/60 dark:border-border-dark/60"
+      }`}
+    >
+      <View className="mb-3.5 flex-row items-baseline justify-between gap-3">
         <View className="min-w-0 flex-1">
           <Text
             className="truncate text-base font-semibold text-text dark:text-text-dark"
@@ -111,18 +114,18 @@ function CalibrationCard({
             {name}
           </Text>
           <Text
-            className="truncate text-xs text-textSecondary dark:text-textSecondary-dark"
+            className="truncate text-xs text-textTertiary dark:text-textTertiary-dark"
             numberOfLines={1}
           >
             {blowerId}
           </Text>
         </View>
 
-        <View className="items-end rounded-xl bg-backgroundSelected px-3 py-1.5 dark:bg-backgroundSelected-dark">
-          <Text className="text-[9px] uppercase tracking-[1.2px] text-textSecondary dark:text-textSecondary-dark">
-            Lectura en vivo
+        <View className="items-end">
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+            En vivo
           </Text>
-          <Text className="text-sm font-bold text-text dark:text-text-dark">
+          <Text className="text-base font-bold tabular-nums text-text dark:text-text-dark">
             {livePsi != null ? `${livePsi.toFixed(2)} PSI` : "--"}
           </Text>
         </View>
@@ -141,7 +144,7 @@ function CalibrationCard({
         editable={!saving}
       />
 
-      <View className="mt-3 flex-row items-center justify-between gap-3">
+      <View className="mt-3.5 flex-row items-center justify-between gap-3">
         <TouchableOpacity
           activeOpacity={0.7}
           disabled={saving || currentScaleFactor === DEFAULT_SCALE_FACTOR}
@@ -165,7 +168,7 @@ function CalibrationCard({
           onPress={() => confirmAndSave(roundedValue)}
         />
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -209,17 +212,17 @@ export default function CalibrateSensorsScreen() {
       refreshing={refreshing}
       onRefresh={handleRefresh}
     >
-      <View className="mb-4 flex-row items-start gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-3.5">
+      <View className="mb-4 flex-row items-start gap-2.5 border-l-2 border-warning py-1 pl-3">
         <MaterialCommunityIcons
           name="alert-outline"
-          size={20}
+          size={17}
           color={theme.warning}
           style={{ marginTop: 1 }}
         />
-        <Text className="flex-1 text-xs leading-5 text-text dark:text-text-dark">
+        <Text className="flex-1 text-xs leading-5 text-textSecondary dark:text-textSecondary-dark">
           Ajuste técnico: modificar el factor de escala altera directamente las
-          lecturas de presión (PSI) del sensor. Hazlo únicamente al calibrar con
-          un manómetro de referencia.
+          lecturas de presión (PSI). Úsalo únicamente con un manómetro de
+          referencia.
         </Text>
       </View>
 
@@ -230,13 +233,14 @@ export default function CalibrateSensorsScreen() {
           description="Registra un soplador para poder calibrar su factor de escala."
         />
       ) : (
-        blowers.map((b) => (
-          <CalibrationCard
+        blowers.map((b, index) => (
+          <CalibrationRow
             key={b.blowerId}
             blowerId={b.blowerId}
             name={b.name}
             currentScaleFactor={b.scaleFactor}
             livePsi={b.livePsi}
+            isFirst={index === 0}
             onSaved={(id, scaleFactor) => applyDeviceConfig(id, { scaleFactor })}
           />
         ))

@@ -2,7 +2,7 @@ import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
-import { useColorScheme, useTheme } from "@/core/theme/use-theme";
+import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { logger } from "@/core/utils/logger";
 import {
@@ -121,8 +121,6 @@ export default function EditTankScreen() {
   const { id, action } = useLocalSearchParams<{ id?: string; action?: string }>();
   const router = useRouter();
   const theme = useTheme();
-  const scheme = useColorScheme();
-  const isDark = scheme === "dark";
   const toast = useToast();
   const showToast = toast.show;
 
@@ -448,23 +446,15 @@ export default function EditTankScreen() {
     }
   }
 
-  const cardSurfaceStyle = {
-    borderColor: isDark ? theme.border : "rgba(15, 23, 42, 0.05)",
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: isDark ? 0 : 0.05,
-    shadowRadius: 10,
-    elevation: isDark ? 0 : 2,
-  };
-
   if (!currentTank) {
     return (
       <ScreenLayout title="Tanque" showBackButton isScrollable={false}>
         {isTanksLoading || tanks.length === 0 ? (
-          <View className="mt-3 gap-3">
-            <Skeleton className="h-36 w-full rounded-2xl" />
-            <Skeleton className="h-12 w-full rounded-2xl" />
-            <Skeleton className="h-44 w-full rounded-2xl" />
+          <View className="mt-4 gap-4">
+            <Skeleton className="h-10 w-36 rounded-lg" />
+            <Skeleton className="h-4 w-48 rounded-md" />
+            <Skeleton className="h-3 w-full rounded-md" />
+            <Skeleton className="mt-2 h-12 w-full rounded-2xl" />
           </View>
         ) : (
           <EmptyState
@@ -539,12 +529,9 @@ export default function EditTankScreen() {
         onRefresh={handleRefresh}
       >
         <View className="pt-1">
-          {/* ── Hero minimalista del tanque ── */}
-          <View
-            style={cardSurfaceStyle}
-            className="mb-4 rounded-2xl border bg-backgroundElement p-5 dark:bg-backgroundElement-dark"
-          >
-            {/* Fila superior: estado minimalista + fecha de siembra */}
+          {/* ── Hero abierto full-width (sin caja) ── */}
+          <View className="pb-5">
+            {/* Estado minimalista + fecha de siembra */}
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5">
                 <View
@@ -561,7 +548,7 @@ export default function EditTankScreen() {
 
               {isActive && stockingDate && (
                 <Text className="text-xs text-textTertiary dark:text-textTertiary-dark">
-                  {stockingDate}
+                  Siembra {stockingDate}
                 </Text>
               )}
             </View>
@@ -571,7 +558,7 @@ export default function EditTankScreen() {
               <View className="my-4">
                 <Text
                   className="font-bold tracking-tight text-text dark:text-text-dark"
-                  style={{ fontSize: 36, lineHeight: 40 }}
+                  style={{ fontSize: 40, lineHeight: 44 }}
                 >
                   {activeTankBatch?.currentQuantity != null
                     ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
@@ -585,7 +572,7 @@ export default function EditTankScreen() {
               </View>
             ) : (
               <View className="my-4">
-                <Text className="text-xl font-semibold text-text dark:text-text-dark">
+                <Text className="text-2xl font-semibold text-text dark:text-text-dark">
                   {isMaintenance ? "En revisión técnica" : "Disponible para siembra"}
                 </Text>
                 <Text className="mt-1 text-xs text-textSecondary dark:text-textSecondary-dark">
@@ -596,7 +583,7 @@ export default function EditTankScreen() {
               </View>
             )}
 
-            {/* Barra segmentada de supervivencia */}
+            {/* Barra segmentada de supervivencia a todo lo ancho */}
             {isActive && survivalRate != null && (
               <HeroSegmentedMeter
                 percent={survivalRate}
@@ -628,9 +615,9 @@ export default function EditTankScreen() {
             </TouchableOpacity>
           )}
 
-          {/* ── Movimientos (estilo minimalista tipo timeline) ── */}
-          <View className="mb-4">
-            <View className="mb-2.5 flex-row items-center justify-between">
+          {/* ── Movimientos full-width con divisores finos ── */}
+          <View className="border-t border-border/60 pt-5 dark:border-border-dark/60">
+            <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-sm font-semibold text-text dark:text-text-dark">
                 Movimientos
               </Text>
@@ -706,97 +693,92 @@ export default function EditTankScreen() {
               </View>
             )}
 
-            <View
-              style={cardSurfaceStyle}
-              className="rounded-2xl border bg-backgroundElement px-4 py-2 dark:bg-backgroundElement-dark"
-            >
-              {isMovementLoading ? (
-                <ActivityIndicator className="py-6" size="small" color={theme.primary} />
-              ) : groupedMovements.length === 0 ? (
-                <View className="items-center justify-center py-7">
-                  <MaterialCommunityIcons
-                    name="calendar-blank-outline"
-                    size={22}
-                    color={theme.textTertiary}
-                  />
-                  <Text className="mt-1.5 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
-                    {selectedDate
-                      ? "Sin movimientos en esta fecha."
-                      : "Sin movimientos registrados."}
+            {isMovementLoading ? (
+              <ActivityIndicator className="py-8" size="small" color={theme.primary} />
+            ) : groupedMovements.length === 0 ? (
+              <View className="items-center justify-center py-8">
+                <MaterialCommunityIcons
+                  name="calendar-blank-outline"
+                  size={22}
+                  color={theme.textTertiary}
+                />
+                <Text className="mt-1.5 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
+                  {selectedDate
+                    ? "Sin movimientos en esta fecha."
+                    : "Sin movimientos registrados."}
+                </Text>
+              </View>
+            ) : (
+              groupedMovements.map((group, groupIndex) => (
+                <View key={group.key}>
+                  <Text
+                    className={`pb-1 text-[10px] font-semibold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark ${
+                      groupIndex > 0 ? "pt-4" : "pt-2"
+                    }`}
+                  >
+                    {group.heading}
                   </Text>
-                </View>
-              ) : (
-                groupedMovements.map((group, groupIndex) => (
-                  <View key={group.key}>
-                    <Text
-                      className={`pb-1 text-[10px] font-semibold uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark ${
-                        groupIndex > 0 ? "pt-3" : "pt-2"
-                      }`}
-                    >
-                      {group.heading}
-                    </Text>
 
-                    {group.items.map((movement, index) => {
-                      const isTransfer = movement.movementType === MovementType.TRANSFER;
-                      const isSale = movement.movementType === MovementType.SALE;
+                  {group.items.map((movement, index) => {
+                    const isTransfer = movement.movementType === MovementType.TRANSFER;
+                    const isSale = movement.movementType === MovementType.SALE;
 
-                      const iconColor = isTransfer
-                        ? theme.success
-                        : isSale
-                          ? theme.info
-                          : theme.danger;
+                    const iconColor = isTransfer
+                      ? theme.success
+                      : isSale
+                        ? theme.info
+                        : theme.danger;
 
-                      const iconName = isTransfer
-                        ? "swap-horizontal"
-                        : isSale
-                          ? "cart-outline"
-                          : "alert-circle-outline";
+                    const iconName = isTransfer
+                      ? "swap-horizontal"
+                      : isSale
+                        ? "cart-outline"
+                        : "alert-circle-outline";
 
-                      return (
+                    return (
+                      <View
+                        key={movement.id}
+                        className={`flex-row items-center py-3.5 ${
+                          index > 0
+                            ? "border-t border-border/50 dark:border-border-dark/50"
+                            : ""
+                        }`}
+                      >
                         <View
-                          key={movement.id}
-                          className={`flex-row items-center py-3 ${
-                            index > 0
-                              ? "border-t border-border/40 dark:border-border-dark/40"
-                              : ""
-                          }`}
+                          style={{ backgroundColor: iconColor + "14" }}
+                          className="mr-3 h-8 w-8 items-center justify-center rounded-full"
                         >
-                          <View
-                            style={{ backgroundColor: iconColor + "14" }}
-                            className="mr-3 h-8 w-8 items-center justify-center rounded-full"
+                          <MaterialCommunityIcons
+                            name={iconName}
+                            size={15}
+                            color={iconColor}
+                          />
+                        </View>
+
+                        <View className="min-w-0 flex-1 pr-3">
+                          <Text
+                            className="text-sm font-medium text-text dark:text-text-dark"
+                            numberOfLines={1}
                           >
-                            <MaterialCommunityIcons
-                              name={iconName}
-                              size={15}
-                              color={iconColor}
-                            />
-                          </View>
-
-                          <View className="min-w-0 flex-1 pr-2">
-                            <Text
-                              className="text-[13px] font-medium text-text dark:text-text-dark"
-                              numberOfLines={1}
-                            >
-                              {getMovementLabel(movement)}
-                            </Text>
-                            <Text
-                              className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark"
-                              numberOfLines={1}
-                            >
-                              {getMovementMeta(movement)}
-                            </Text>
-                          </View>
-
-                          <Text className="text-[13px] font-semibold tabular-nums text-text dark:text-text-dark">
-                            {movement.quantity.toLocaleString("es-MX")}
+                            {getMovementLabel(movement)}
+                          </Text>
+                          <Text
+                            className="mt-0.5 text-xs text-textTertiary dark:text-textTertiary-dark"
+                            numberOfLines={1}
+                          >
+                            {getMovementMeta(movement)}
                           </Text>
                         </View>
-                      );
-                    })}
-                  </View>
-                ))
-              )}
-            </View>
+
+                        <Text className="text-sm font-semibold tabular-nums text-text dark:text-text-dark">
+                          {movement.quantity.toLocaleString("es-MX")}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ))
+            )}
           </View>
         </View>
       </ScreenLayout>

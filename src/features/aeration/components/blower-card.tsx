@@ -1,4 +1,3 @@
-import StatusPill, { type StatusPillTone } from "@/core/components/ui/status-pill";
 import { useTheme } from "@/core/theme/use-theme";
 import { logger } from "@/core/utils/logger";
 import SaveIntervalPicker from "@/features/aeration/components/save-interval-picker";
@@ -24,6 +23,7 @@ interface BlowerCardProps {
   uptimeMs?: number | null;
   saveIntervalSeconds?: number;
   lastSaveAt?: string | null;
+  isFirst?: boolean;
   onSetThreshold: (blowerId: string, threshold: number) => void;
   onDelete?: (blowerId: string) => void;
   onSaveConfig?: (blowerId: string, updates: UpdateAerationPayload) => void;
@@ -110,7 +110,7 @@ function PulsingDot({ color, active }: { color: string; active: boolean }) {
           Animated.timing(scale, { toValue: 1, duration: 0, useNativeDriver: true }),
           Animated.timing(opacity, { toValue: 1, duration: 0, useNativeDriver: true }),
         ]),
-      ])
+      ]),
     );
     pulse.start();
     return () => pulse.stop();
@@ -160,6 +160,7 @@ export default memo(function BlowerCard({
   uptimeMs,
   saveIntervalSeconds,
   lastSaveAt,
+  isFirst = false,
   onSetThreshold,
   onSaveConfig,
   onDelete,
@@ -187,7 +188,9 @@ export default memo(function BlowerCard({
     }
 
     void loadChartReadings();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [blowerConfigId, blowerId]);
 
   const hasReading = psi !== null;
@@ -202,28 +205,17 @@ export default memo(function BlowerCard({
       : isAlert
         ? "Bajo umbral"
         : "Normal";
-  const statusTone: StatusPillTone = isOffline
-    ? "neutral"
-    : isWaitingReading
-      ? "info"
-      : isAlert
-        ? "danger"
-        : "success";
 
-  // Colores según estado
-  const psiColor = !hasReading ? theme.textTertiary : isAlert ? theme.danger : theme.success;
-  const dotColor = isOffline
+  const statusColor = isOffline
     ? theme.textTertiary
     : isWaitingReading
       ? theme.info
       : isAlert
         ? theme.danger
         : theme.success;
-  const chartColor = isAlert ? theme.danger : theme.success;
 
-  // Fondo y borde de la card según estado
-  const cardBorderColor = isAlert ? theme.danger : theme.border;
-  const cardBgAlert = isAlert ? theme.danger + "08" : "transparent"; // 8/255 ≈ 3% opacidad
+  const psiColor = !hasReading ? theme.textTertiary : isAlert ? theme.danger : theme.success;
+  const chartColor = isAlert ? theme.danger : theme.success;
 
   // Gráfico de tendencia (escala física del sensor: 0 a 5.8 PSI)
   const trendValues = chartReadings.map((r) => r.psi).filter(Number.isFinite);
@@ -248,33 +240,45 @@ export default memo(function BlowerCard({
 
   return (
     <View
-      style={{ borderColor: cardBorderColor, backgroundColor: cardBgAlert }}
-      className="w-full overflow-hidden rounded-2xl border bg-backgroundElement dark:bg-backgroundElement-dark"
+      className={`w-full py-5 ${
+        isFirst ? "pt-2" : "border-t border-border/70 dark:border-border-dark/70"
+      }`}
     >
-      {/* ── Encabezado ──────────────────────────────────────────────────── */}
-      <View className="flex-row items-center justify-between border-b border-border px-4 py-3 dark:border-border-dark">
+      {/* ── Encabezado abierto ─────────────────────────────────────────── */}
+      <View className="flex-row items-center justify-between gap-3">
         <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-          <PulsingDot color={dotColor} active={!isOffline} />
+          <PulsingDot color={statusColor} active={!isOffline} />
           <View className="min-w-0 flex-1">
-            <Text className="truncate text-sm font-semibold text-text dark:text-text-dark" numberOfLines={1}>
+            <Text
+              className="truncate text-base font-semibold text-text dark:text-text-dark"
+              numberOfLines={1}
+            >
               {name}
             </Text>
             {showSubtitleId && (
-              <Text className="truncate text-[11px] text-textTertiary dark:text-textTertiary-dark" numberOfLines={1}>
+              <Text
+                className="truncate text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                numberOfLines={1}
+              >
                 {blowerId}
               </Text>
             )}
           </View>
         </View>
 
-        <View className="ml-3 flex-row items-center gap-3">
-          <StatusPill label={statusLabel} tone={statusTone} />
+        <View className="flex-row items-center gap-3.5">
+          <Text
+            style={{ color: statusColor }}
+            className="text-xs font-semibold"
+          >
+            {statusLabel}
+          </Text>
 
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={`Configurar ${name}`}
             activeOpacity={0.7}
-            hitSlop={6}
+            hitSlop={8}
             onPress={() => setSelectingSave(true)}
           >
             <MaterialCommunityIcons name="cog-outline" size={20} color={theme.textSecondary} />
@@ -284,7 +288,7 @@ export default memo(function BlowerCard({
             accessibilityRole="button"
             accessibilityLabel={`Eliminar ${name}`}
             activeOpacity={0.7}
-            hitSlop={6}
+            hitSlop={8}
             onPress={() => {
               Alert.alert(
                 "Eliminar blower",
@@ -292,7 +296,7 @@ export default memo(function BlowerCard({
                 [
                   { text: "Cancelar", style: "cancel" },
                   { text: "Eliminar", style: "destructive", onPress: () => onDelete?.(blowerId) },
-                ]
+                ],
               );
             }}
           >
@@ -301,149 +305,136 @@ export default memo(function BlowerCard({
         </View>
       </View>
 
-      {/* ── Cuerpo ──────────────────────────────────────────────────────── */}
-      <View className="px-4 pt-4 pb-3">
-
-        {/* PSI + gráfica en la misma fila */}
-        <View className="flex-row items-end gap-3">
-
-          {/* Valor de PSI — elemento dominante */}
-          <View className="shrink-0">
-            <Text className="mb-0.5 text-[10px] uppercase tracking-[1.5px] text-textSecondary dark:text-textSecondary-dark">
-              Presión actual
+      {/* ── PSI + gráfica full-width ────────────────────────────────────── */}
+      <View className="mt-4 flex-row items-end gap-4">
+        <View className="shrink-0">
+          <Text className="mb-0.5 text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+            Presión actual
+          </Text>
+          <Text
+            style={{ color: psiColor, fontSize: 52, lineHeight: 56 }}
+            className="font-black tracking-tight tabular-nums"
+          >
+            {psi != null ? Number(psi).toFixed(2) : "--"}
+          </Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-[11px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+              PSI
             </Text>
-            <Text
-              style={{ color: psiColor, fontSize: 52, lineHeight: 56 }}
-              className="font-black tracking-tight"
-            >
-              {psi != null ? Number(psi).toFixed(2) : "--"}
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <Text className="text-[10px] uppercase tracking-[1.3px] text-textSecondary dark:text-textSecondary-dark">
-                PSI
+            {liveTimeText && liveTimeText !== "--" && (
+              <Text className="text-[11px] tabular-nums text-textTertiary dark:text-textTertiary-dark">
+                · {liveTimeText}
               </Text>
-              {liveTimeText && liveTimeText !== "--" && (
-                <View className="flex-row items-center gap-1">
-                  <MaterialCommunityIcons name="clock-outline" size={11} color={theme.textTertiary} />
-                  <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark">
-                    {liveTimeText}
-                  </Text>
-                </View>
-              )}
-            </View>
-            {isAlert && (
-              <View className="mt-1.5 flex-row items-center gap-1">
-                <MaterialCommunityIcons name="alert-circle" size={12} color={theme.danger} />
-                <Text style={{ color: theme.danger }} className="text-[10px] font-semibold">
-                  Bajo umbral {threshold.toFixed(1)}
-                </Text>
-              </View>
             )}
           </View>
-
-          {/* Gráfica de tendencia */}
-          <View className="min-w-0 flex-1">
-            <View className="mb-1.5 flex-row items-center justify-between gap-2">
-              <Text className="text-[10px] uppercase tracking-[1.3px] text-textSecondary dark:text-textSecondary-dark">
-                Tendencia hoy
+          {isAlert && (
+            <View className="mt-1.5 flex-row items-center gap-1">
+              <MaterialCommunityIcons name="alert-circle" size={12} color={theme.danger} />
+              <Text style={{ color: theme.danger }} className="text-[11px] font-semibold">
+                Bajo umbral {threshold.toFixed(1)}
               </Text>
-              {trendMin !== null && trendMax !== null && (
-                <Text className="text-[10px] font-medium text-textTertiary dark:text-textTertiary-dark">
-                  {trendMin.toFixed(1)}–{trendMax.toFixed(1)}
-                </Text>
-              )}
             </View>
-            {trendValues.length > 0 ? (
-              <Svg width="100%" height={72} viewBox="0 0 160 68">
-                {/* Área bajo la línea */}
-                {trendValues.length > 1 && (
-                  <Path
-                    d={`${chartPath} L 150 68 L 0 68 Z`}
-                    fill={chartColor}
-                    opacity={0.12}
-                  />
-                )}
-                {/* Línea de umbral */}
+          )}
+        </View>
+
+        <View className="min-w-0 flex-1">
+          <View className="mb-1.5 flex-row items-center justify-between gap-2">
+            <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+              Tendencia hoy
+            </Text>
+            {trendMin !== null && trendMax !== null && (
+              <Text className="text-[10px] font-medium tabular-nums text-textTertiary dark:text-textTertiary-dark">
+                {trendMin.toFixed(1)}–{trendMax.toFixed(1)}
+              </Text>
+            )}
+          </View>
+          {trendValues.length > 0 ? (
+            <Svg width="100%" height={76} viewBox="0 0 160 68">
+              {trendValues.length > 1 && (
                 <Path
-                  d={`M 0 ${thresholdY} L 150 ${thresholdY}`}
-                  stroke={theme.textTertiary}
-                  strokeDasharray="4 4"
-                  opacity={0.8}
+                  d={`${chartPath} L 150 68 L 0 68 Z`}
+                  fill={chartColor}
+                  opacity={0.12}
                 />
-                {/* Línea de datos */}
-                <Path d={chartPath} stroke={chartColor} strokeWidth={2.5} fill="none" />
-                {trendValues.length === 1 && (
-                  <Circle
-                    cx={75}
-                    cy={60 - ((trendValues[0] - chartMin) / range) * 48}
-                    r={3.5}
-                    fill={chartColor}
-                  />
-                )}
-              </Svg>
-            ) : (
-              <View className="h-[72px] items-center justify-center">
-                <MaterialCommunityIcons name="chart-line" size={20} color={theme.textTertiary} />
-                <Text className="mt-1 text-center text-[10px] text-textTertiary dark:text-textTertiary-dark">
-                  {chartError ? "Sin datos" : "Sin lecturas"}
-                </Text>
-              </View>
-            )}
-          </View>
+              )}
+              <Path
+                d={`M 0 ${thresholdY} L 150 ${thresholdY}`}
+                stroke={theme.textTertiary}
+                strokeDasharray="4 4"
+                opacity={0.7}
+              />
+              <Path d={chartPath} stroke={chartColor} strokeWidth={2.5} fill="none" />
+              {trendValues.length === 1 && (
+                <Circle
+                  cx={75}
+                  cy={60 - ((trendValues[0] - chartMin) / range) * 48}
+                  r={3.5}
+                  fill={chartColor}
+                />
+              )}
+            </Svg>
+          ) : (
+            <View className="h-[76px] items-center justify-center">
+              <MaterialCommunityIcons name="chart-line" size={20} color={theme.textTertiary} />
+              <Text className="mt-1 text-center text-[10px] text-textTertiary dark:text-textTertiary-dark">
+                {chartError ? "Sin datos" : "Sin lecturas"}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* ── Métricas abiertas en 3 columnas (sin cajitas grises) ────────── */}
+      <View className="mt-4 flex-row gap-4">
+        <View className="flex-1">
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+            Umbral
+          </Text>
+          <Text className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark">
+            {threshold.toFixed(1)} PSI
+          </Text>
         </View>
 
-        {/* ── Chips de configuración y registro ───────────────────────── */}
-        <View className="mt-3 flex-row gap-2 border-t border-border pt-3 dark:border-border-dark">
-          <View className="flex-1 rounded-xl bg-backgroundSelected px-3 py-2 dark:bg-backgroundSelected-dark">
-            <Text className="text-[9px] uppercase tracking-[1.3px] text-textSecondary dark:text-textSecondary-dark">
-              Umbral
-            </Text>
-            <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
-              {threshold.toFixed(1)} PSI
-            </Text>
-          </View>
-
-          <View className="flex-1 rounded-xl bg-backgroundSelected px-3 py-2 dark:bg-backgroundSelected-dark">
-            <Text className="text-[9px] uppercase tracking-[1.3px] text-textSecondary dark:text-textSecondary-dark">
-              Guardado
-            </Text>
-            <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
-              {formatSaveInterval(saveIntervalSeconds)}
-            </Text>
-          </View>
-
-          <View className="flex-1 rounded-xl bg-backgroundSelected px-3 py-2 dark:bg-backgroundSelected-dark">
-            <Text className="text-[9px] uppercase tracking-[1.3px] text-textSecondary dark:text-textSecondary-dark">
-              Últ. registro
-            </Text>
-            <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
-              {lastSaveText}
-            </Text>
-          </View>
+        <View className="flex-1">
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+            Guardado
+          </Text>
+          <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
+            {formatSaveInterval(saveIntervalSeconds)}
+          </Text>
         </View>
 
-        {/* ── Telemetría del dispositivo (ESP32) ──────────────────────── */}
-        <View className="mt-2.5 flex-row items-center justify-between border-t border-border/60 pt-2.5 dark:border-border-dark/60">
-          <View className="flex-row items-center gap-1">
-            <MaterialCommunityIcons name={wifiMeta.icon} size={14} color={wifiMeta.color} />
-            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-              {wifiMeta.label}
-            </Text>
-          </View>
+        <View className="flex-1">
+          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+            Últ. registro
+          </Text>
+          <Text className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark">
+            {lastSaveText}
+          </Text>
+        </View>
+      </View>
 
-          <View className="flex-row items-center gap-1">
-            <MaterialCommunityIcons name="timer-outline" size={14} color={theme.textTertiary} />
-            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-              {formatUptime(uptimeMs)}
-            </Text>
-          </View>
+      {/* ── Telemetría discreta del ESP32 ───────────────────────────────── */}
+      <View className="mt-3 flex-row items-center justify-between pt-2">
+        <View className="flex-row items-center gap-1">
+          <MaterialCommunityIcons name={wifiMeta.icon} size={14} color={wifiMeta.color} />
+          <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+            {wifiMeta.label}
+          </Text>
+        </View>
 
-          <View className="flex-row items-center gap-1">
-            <MaterialCommunityIcons name="chip" size={14} color={theme.textTertiary} />
-            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-              {firmwareVersion ? `v${firmwareVersion.replace(/^v/i, "")}` : "N/A"}
-            </Text>
-          </View>
+        <View className="flex-row items-center gap-1">
+          <MaterialCommunityIcons name="timer-outline" size={14} color={theme.textTertiary} />
+          <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+            {formatUptime(uptimeMs)}
+          </Text>
+        </View>
+
+        <View className="flex-row items-center gap-1">
+          <MaterialCommunityIcons name="chip" size={14} color={theme.textTertiary} />
+          <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+            {firmwareVersion ? `v${firmwareVersion.replace(/^v/i, "")}` : "N/A"}
+          </Text>
         </View>
       </View>
 
@@ -452,7 +443,9 @@ export default memo(function BlowerCard({
         visible={selectingSave}
         currentValue={saveIntervalSeconds ?? 1800}
         threshold={threshold}
-        onSelect={(value) => { onSaveConfig?.(blowerId, { saveIntervalSeconds: value }); }}
+        onSelect={(value) => {
+          onSaveConfig?.(blowerId, { saveIntervalSeconds: value });
+        }}
         onSetThreshold={(value) => onSetThreshold(blowerId, value)}
         onClose={() => setSelectingSave(false)}
       />

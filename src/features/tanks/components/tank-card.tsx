@@ -5,6 +5,7 @@ import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { memo } from "react";
 import { Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import Svg, { Circle } from "react-native-svg";
 
 type TankCardProps = {
   tankNumber: number;
@@ -23,7 +24,9 @@ const METER_SEGMENTS = 12;
 
 export function getTankCardSize(screenWidth: number) {
   const contentWidth = Math.min(screenWidth, 768) - 32;
-  return Math.min(contentWidth / 2 - 6, 196);
+  const raw = Math.min(contentWidth / 2 - 6, 196);
+  // Entero par para que el radio (size / 2) sea exacto en cualquier densidad Android.
+  return Math.floor(raw / 2) * 2;
 }
 
 function SegmentedMeter({
@@ -115,123 +118,105 @@ export default memo(function TankCard({
       ? theme.warning
       : theme.textTertiary;
 
-  const statusBg = isActive
-    ? theme.success + "14"
-    : isMaintenance
-      ? theme.warning + "14"
-      : theme.backgroundSelected;
-
   // ── Modo Círculo (Nodo de Mapa de Traslados) ──────────────────────────────────
   if (shape === "circle") {
     const isSelected = highlighted;
-    const ringBorderColor = isSelected
-      ? theme.primary
-      : isActive
-        ? theme.success
-        : isMaintenance
-          ? theme.warning
-          : theme.border;
+    const diameter = Math.floor(cardSize / 2) * 2;
+    const radius = diameter / 2;
+    const strokeWidth = isSelected ? 2 : 1;
+    const strokeColor = isSelected ? theme.primary : theme.border;
 
     return (
       <TouchableOpacity
-        activeOpacity={0.8}
+        activeOpacity={0.78}
         onPress={onPress}
         accessibilityRole={onPress ? "button" : "image"}
         accessibilityLabel={`Tanque ${tankNumber}, ${displayStatus}`}
         style={{
-          width: cardSize,
-          height: cardSize,
-          borderColor: isSelected ? theme.primary : theme.border,
+          width: diameter,
+          height: diameter,
         }}
-        className={`relative items-center justify-between rounded-full border bg-backgroundElement p-3 dark:bg-backgroundElement-dark ${
-          isSelected ? "border-2" : ""
-        }`}
+        className="relative items-center justify-between px-3 py-4"
       >
-        {/* Anillo interior concéntrico técnico */}
-        <View
+        {/* Círculo vectorial SVG: garantiza circunferencia perfecta en Android sin artefactos octagonales */}
+        <Svg
+          pointerEvents="none"
+          width={diameter}
+          height={diameter}
+          style={{ position: "absolute", top: 0, left: 0 }}
+        >
+          <Circle
+            cx={radius}
+            cy={radius}
+            r={radius - strokeWidth / 2}
+            fill={theme.backgroundElement}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+          />
+          {isSelected && (
+            <Circle
+              cx={radius}
+              cy={radius}
+              r={radius - 6}
+              fill="none"
+              stroke={theme.primary}
+              strokeOpacity={0.18}
+              strokeWidth={1}
+            />
+          )}
+        </Svg>
+
+        {/* 1. Header: Código limpio del tanque */}
+        <Text
           style={{
-            borderColor: ringBorderColor,
-            opacity: isSelected ? 0.35 : 0.18,
+            color: isSelected ? theme.primary : theme.textSecondary,
           }}
-          className="absolute inset-2 rounded-full border"
-        />
+          className="text-[11px] font-bold tracking-wider"
+        >
+          T-{String(tankNumber).padStart(2, "0")}
+        </Text>
 
-        {/* 1. Header: Placa de tanque */}
-        <View className="items-center pt-1">
-          <View
-            style={{
-              backgroundColor: isSelected
-                ? theme.primary + "18"
-                : theme.backgroundSelected,
-            }}
-            className="rounded-full px-2.5 py-0.5"
-          >
-            <Text
-              style={{
-                color: isSelected ? theme.primary : theme.textSecondary,
-              }}
-              className="text-[11px] font-bold tracking-wider"
-            >
-              T-{String(tankNumber).padStart(2, "0")}
-            </Text>
-          </View>
-        </View>
-
-        {/* 2. Centro: Población viva disponible para transferir */}
+        {/* 2. Centro: Población viva */}
         <View className="my-auto items-center justify-center px-1">
           {isActive ? (
             <>
               <Text
                 className="text-center font-bold tracking-tight text-text dark:text-text-dark"
-                style={{ fontSize: 19, lineHeight: 23 }}
+                style={{ fontSize: 21, lineHeight: 24 }}
                 numberOfLines={1}
+                adjustsFontSizeToFit
               >
                 {currentQuantity != null
                   ? currentQuantity.toLocaleString("es-MX")
                   : "--"}
               </Text>
-              <Text className="text-[9px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+              <Text className="mt-0.5 text-[10px] text-textTertiary dark:text-textTertiary-dark">
                 organismos
               </Text>
             </>
           ) : isEmpty ? (
-            <View className="items-center">
-              <Text className="text-xs font-semibold text-textTertiary dark:text-textTertiary-dark">
-                Disponible
-              </Text>
-              <Text className="text-[9px] text-textTertiary dark:text-textTertiary-dark">
-                0 org.
-              </Text>
-            </View>
+            <Text className="text-xs font-medium text-textTertiary dark:text-textTertiary-dark">
+              Disponible
+            </Text>
           ) : (
-            <View className="items-center">
-              <Text className="text-xs font-semibold text-warning dark:text-warning-dark">
-                Mant.
-              </Text>
-              <Text className="text-[9px] text-textTertiary dark:text-textTertiary-dark">
-                Bloqueado
-              </Text>
-            </View>
+            <Text className="text-xs font-medium text-warning dark:text-warning-dark">
+              En revisión
+            </Text>
           )}
         </View>
 
-        {/* 3. Footer: Pastilla de estado */}
-        <View className="pb-1">
+        {/* 3. Footer: Indicador minimalista (• Activo) */}
+        <View className="flex-row items-center gap-1">
           <View
-            style={{ backgroundColor: statusBg }}
-            className="flex-row items-center gap-1 rounded-full px-2 py-0.5"
+            style={{ backgroundColor: statusColor }}
+            className="h-1.5 w-1.5 rounded-full"
+          />
+          <Text
+            style={{ color: statusColor }}
+            className="text-[10px] font-medium"
           >
-            <View
-              style={{ backgroundColor: statusColor }}
-              className="h-1.5 w-1.5 rounded-full"
-            />
-            <Text
-              style={{ color: statusColor }}
-              className="text-[9px] font-semibold"
-            >
-              {displayStatus}
-            </Text>
-          </View>
+            {shortStatusLabel}
+          </Text>
         </View>
       </TouchableOpacity>
     );

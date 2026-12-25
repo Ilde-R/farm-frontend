@@ -84,7 +84,10 @@ export default function ProfileScreen() {
   return (
     <ScreenLayout title="Perfil" isScrollable={true}>
       <View className="items-center pt-6">
-        <View className="mb-4 h-20 w-20 items-center justify-center rounded-full border border-primary/20 bg-primary/10 dark:border-primary-dark/25 dark:bg-primary-dark/15">
+        <View
+          style={{ width: 80, height: 80, borderRadius: 40 }}
+          className="mb-4 items-center justify-center bg-primary/10 dark:bg-primary-dark/15"
+        >
           <MaterialCommunityIcons name="account" size={40} color={theme.primary} />
         </View>
 
@@ -93,36 +96,54 @@ export default function ProfileScreen() {
             <Text className="mb-1 text-xl font-bold text-text dark:text-text-dark">
               {user?.username}
             </Text>
-            <Text className="mb-1 text-base text-textSecondary dark:text-textSecondary-dark">
+            <Text className="text-sm text-textSecondary dark:text-textSecondary-dark">
               {user?.email}
             </Text>
 
-            <Button
-              title="Editar perfil"
-              variant="secondary"
-              onPress={handleEdit}
-              className="mb-3 mt-5 w-full"
-            />
+            {/* Lista nativa full-width con divisores finos */}
+            <View className="mt-7 w-full border-t border-border/60 dark:border-border-dark/60">
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Editar perfil"
+                activeOpacity={0.7}
+                onPress={handleEdit}
+                className="flex-row items-center justify-between border-b border-border/60 py-4 dark:border-border-dark/60"
+              >
+                <View className="flex-row items-center gap-3.5">
+                  <MaterialCommunityIcons
+                    name="account-edit-outline"
+                    size={21}
+                    color={theme.primary}
+                  />
+                  <View>
+                    <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                      Editar perfil
+                    </Text>
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      Nombre de usuario y correo
+                    </Text>
+                  </View>
+                </View>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
 
-            <View className="mb-4 mt-2 w-full">
-              <Text className="mb-2 px-1 text-xs font-semibold uppercase tracking-[1.2px] text-textSecondary dark:text-textSecondary-dark">
-                Ajustes técnicos
-              </Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Calibración de sensores"
-                activeOpacity={0.75}
+                activeOpacity={0.7}
                 onPress={() => router.push("/aerations/calibrate")}
-                className="flex-row items-center justify-between rounded-2xl border border-border bg-backgroundElement px-4 py-3.5 dark:border-border-dark dark:bg-backgroundElement-dark"
+                className="flex-row items-center justify-between border-b border-border/60 py-4 dark:border-border-dark/60"
               >
-                <View className="flex-row items-center gap-3">
-                  <View className="h-9 w-9 items-center justify-center rounded-xl bg-backgroundSelected dark:bg-backgroundSelected-dark">
-                    <MaterialCommunityIcons
-                      name="tune"
-                      size={18}
-                      color={theme.primary}
-                    />
-                  </View>
+                <View className="flex-row items-center gap-3.5">
+                  <MaterialCommunityIcons
+                    name="tune"
+                    size={21}
+                    color={theme.primary}
+                  />
                   <View>
                     <Text className="text-sm font-semibold text-text dark:text-text-dark">
                       Calibración de sensores
@@ -138,14 +159,24 @@ export default function ProfileScreen() {
                   color={theme.textTertiary}
                 />
               </TouchableOpacity>
-            </View>
 
-            <Button
-              title="Cerrar sesión"
-              variant="dangerOutline"
-              onPress={handleLogout}
-              className="w-full"
-            />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar sesión"
+                activeOpacity={0.7}
+                onPress={handleLogout}
+                className="flex-row items-center gap-3.5 py-4"
+              >
+                <MaterialCommunityIcons
+                  name="logout"
+                  size={21}
+                  color={theme.danger}
+                />
+                <Text className="text-sm font-semibold text-danger dark:text-danger-dark">
+                  Cerrar sesión
+                </Text>
+              </TouchableOpacity>
+            </View>
           </>
         ) : (
           <>

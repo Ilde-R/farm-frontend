@@ -34,46 +34,43 @@ interface BlowerDisplay {
   lastSaveAt?: string | null;
 }
 
-function BlowerCardSkeleton() {
+function BlowerCardSkeleton({ isFirst = false }: { isFirst?: boolean }) {
   return (
-    <View className="mb-4 w-full overflow-hidden rounded-2xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark">
-      <View className="flex-row items-center justify-between border-b border-border px-4 py-3 dark:border-border-dark">
-        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+    <View
+      className={`w-full py-5 ${
+        isFirst ? "pt-2" : "border-t border-border/70 dark:border-border-dark/70"
+      }`}
+    >
+      <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center gap-2.5">
           <Skeleton className="h-2.5 w-2.5 rounded-full" />
-          <Skeleton className="h-3.5 w-28 rounded-md" />
+          <Skeleton className="h-4 w-32 rounded-md" />
         </View>
-        <View className="ml-3 flex-row items-center gap-3">
-          <Skeleton className="h-6 w-16 rounded-full" />
-          <Skeleton className="h-5 w-5 rounded-md" />
+        <View className="flex-row items-center gap-3">
+          <Skeleton className="h-3.5 w-14 rounded-md" />
           <Skeleton className="h-5 w-5 rounded-md" />
         </View>
       </View>
 
-      <View className="px-4 pb-3 pt-4">
-        <View className="flex-row items-end gap-3">
-          <View className="shrink-0">
-            <Skeleton className="h-2.5 w-20 rounded-md" />
-            <Skeleton className="mt-1.5 h-12 w-24 rounded-lg" />
-            <Skeleton className="mt-1 h-2.5 w-6 rounded-md" />
-          </View>
-
-          <View className="min-w-0 flex-1">
-            <Skeleton className="mb-1.5 h-2.5 w-20 rounded-md" />
-            <Skeleton className="h-[72px] w-full rounded-lg" />
-          </View>
+      <View className="mt-4 flex-row items-end gap-4">
+        <View className="shrink-0">
+          <Skeleton className="h-2.5 w-20 rounded-md" />
+          <Skeleton className="mt-1.5 h-12 w-24 rounded-lg" />
+          <Skeleton className="mt-1.5 h-2.5 w-16 rounded-md" />
         </View>
-
-        <View className="mt-3 flex-row gap-2 border-t border-border pt-3 dark:border-border-dark">
-          {[0, 1, 2].map((index) => (
-            <View
-              key={index}
-              className="flex-1 rounded-xl bg-backgroundSelected px-3 py-2 dark:bg-backgroundSelected-dark"
-            >
-              <Skeleton className="h-2.5 w-12 rounded-md" />
-              <Skeleton className="mt-1.5 h-4 w-14 rounded-md" />
-            </View>
-          ))}
+        <View className="min-w-0 flex-1">
+          <Skeleton className="mb-1.5 h-2.5 w-20 rounded-md" />
+          <Skeleton className="h-[76px] w-full rounded-lg" />
         </View>
+      </View>
+
+      <View className="mt-4 flex-row gap-4">
+        {[0, 1, 2].map((index) => (
+          <View key={index} className="flex-1">
+            <Skeleton className="h-2.5 w-12 rounded-md" />
+            <Skeleton className="mt-1.5 h-4 w-16 rounded-md" />
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -205,8 +202,8 @@ export default function SensorsScreen() {
       onRefresh={handleRefresh}
     >
       {showSkeleton ? (
-        <View className="pt-2">
-          <BlowerCardSkeleton />
+        <View>
+          <BlowerCardSkeleton isFirst />
           <BlowerCardSkeleton />
         </View>
       ) : blowers.length === 0 && devicesError ? (
@@ -225,26 +222,26 @@ export default function SensorsScreen() {
         />
       ) : (
         blowers.map((b, i) => (
-          <View key={b.blowerId || i} className="mb-4">
-            <BlowerCard
-              blowerId={b.blowerId}
-              blowerConfigId={b.blowerConfigId}
-              name={b.name}
-              psi={b.psi}
-              isOnline={b.isOnline}
-              isAlert={b.isAlert}
-              lastReadingTime={b.lastReadingTime}
-              threshold={b.threshold}
-              firmwareVersion={b.firmwareVersion}
-              wifiRssi={b.wifiRssi}
-              uptimeMs={b.uptimeMs}
-              saveIntervalSeconds={b.saveIntervalSeconds}
-              lastSaveAt={b.lastSaveAt}
-              onSetThreshold={handleSetThreshold}
-              onSaveConfig={handleSaveConfig}
-              onDelete={handleDelete}
-            />
-          </View>
+          <BlowerCard
+            key={b.blowerId || i}
+            blowerId={b.blowerId}
+            blowerConfigId={b.blowerConfigId}
+            name={b.name}
+            psi={b.psi}
+            isOnline={b.isOnline}
+            isAlert={b.isAlert}
+            lastReadingTime={b.lastReadingTime}
+            threshold={b.threshold}
+            firmwareVersion={b.firmwareVersion}
+            wifiRssi={b.wifiRssi}
+            uptimeMs={b.uptimeMs}
+            saveIntervalSeconds={b.saveIntervalSeconds}
+            lastSaveAt={b.lastSaveAt}
+            isFirst={i === 0}
+            onSetThreshold={handleSetThreshold}
+            onSaveConfig={handleSaveConfig}
+            onDelete={handleDelete}
+          />
         ))
       )}
     </ScreenLayout>

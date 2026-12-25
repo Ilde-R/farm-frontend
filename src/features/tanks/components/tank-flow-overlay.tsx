@@ -38,7 +38,8 @@ type FlowPath = {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const PARTICLES_PER_PATH = 2;
-const PARTICLE_RADIUS = 4;
+const PARTICLE_RADIUS = 3.5;
+const TRUNK_STROKE_WIDTH = 3;
 
 function buildFlowPath(points: Point[]): Omit<FlowPath, "key" | "arrowPoints"> {
     const xs = points.map((point) => point.x);
@@ -251,7 +252,9 @@ export default function TankFlowOverlay({
                     x2={centralX}
                     y2={hubCenterY}
                     stroke={trunkColor}
-                    strokeWidth={4}
+                    strokeOpacity={0.55}
+                    strokeWidth={TRUNK_STROKE_WIDTH}
+                    strokeLinecap="round"
                 />
                 {hasUpperBranches && (
                     <Line
@@ -260,7 +263,9 @@ export default function TankFlowOverlay({
                         x2={centralX}
                         y2={hubCenterY}
                         stroke={trunkColor}
-                        strokeWidth={4}
+                        strokeOpacity={0.55}
+                        strokeWidth={TRUNK_STROKE_WIDTH}
+                        strokeLinecap="round"
                     />
                 )}
                 {hasLowerBranches && (
@@ -270,7 +275,9 @@ export default function TankFlowOverlay({
                         x2={centralX}
                         y2={lastBranchY}
                         stroke={trunkColor}
-                        strokeWidth={4}
+                        strokeOpacity={0.55}
+                        strokeWidth={TRUNK_STROKE_WIDTH}
+                        strokeLinecap="round"
                     />
                 )}
                 {branches.map(({ connection, tankId, position }) => {
@@ -288,7 +295,10 @@ export default function TankFlowOverlay({
                             points={branchPoints}
                             fill="none"
                             stroke={trunkColor}
-                            strokeWidth={4}
+                            strokeOpacity={0.55}
+                            strokeWidth={TRUNK_STROKE_WIDTH}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                         />
                     );
                 })}
