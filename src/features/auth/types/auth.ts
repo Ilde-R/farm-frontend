@@ -1,9 +1,8 @@
 import { User } from "@/features/users/types/users"
 
 export interface Auth extends User {
-  tenantId: string
-  access_token: string
-  refresh_token: string
+  access_token: string;
+  refresh_token: string;
 }
 
 export interface AuthResponse {
