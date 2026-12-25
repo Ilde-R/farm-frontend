@@ -450,10 +450,11 @@ export default function EditTankScreen() {
     return (
       <ScreenLayout title="Tanque" showBackButton isScrollable={false}>
         {isTanksLoading || tanks.length === 0 ? (
-          <View className="mt-4 gap-4">
-            <Skeleton className="h-10 w-36 rounded-lg" />
-            <Skeleton className="h-4 w-48 rounded-md" />
-            <Skeleton className="h-3 w-full rounded-md" />
+          <View className="mt-4 items-center gap-3">
+            <Skeleton className="h-3.5 w-32 rounded-md" />
+            <Skeleton className="h-11 w-40 rounded-lg" />
+            <Skeleton className="h-3.5 w-48 rounded-md" />
+            <Skeleton className="mt-2 h-3 w-full rounded-md" />
             <Skeleton className="mt-2 h-12 w-full rounded-2xl" />
           </View>
         ) : (
@@ -528,11 +529,11 @@ export default function EditTankScreen() {
         refreshing={isRefreshing}
         onRefresh={handleRefresh}
       >
-        <View className="pt-1">
-          {/* ── Hero abierto full-width (sin caja) ── */}
-          <View className="pb-5">
-            {/* Estado minimalista + fecha de siembra */}
-            <View className="flex-row items-center justify-between">
+        <View className="pt-2">
+          {/* ── Hero centrado full-width (sin caja) ── */}
+          <View className="pb-6">
+            {/* Estado minimalista + fecha de siembra centrados */}
+            <View className="flex-row items-center justify-center gap-2">
               <View className="flex-row items-center gap-1.5">
                 <View
                   style={{ backgroundColor: statusColor }}
@@ -547,35 +548,40 @@ export default function EditTankScreen() {
               </View>
 
               {isActive && stockingDate && (
-                <Text className="text-xs text-textTertiary dark:text-textTertiary-dark">
-                  Siembra {stockingDate}
-                </Text>
+                <>
+                  <Text className="text-xs text-textTertiary dark:text-textTertiary-dark">
+                    ·
+                  </Text>
+                  <Text className="text-xs text-textTertiary dark:text-textTertiary-dark">
+                    Siembra {stockingDate}
+                  </Text>
+                </>
               )}
             </View>
 
-            {/* Cifra principal */}
+            {/* Cifra principal centrada */}
             {isActive ? (
-              <View className="my-4">
+              <View className="my-4 items-center">
                 <Text
-                  className="font-bold tracking-tight text-text dark:text-text-dark"
-                  style={{ fontSize: 40, lineHeight: 44 }}
+                  className="text-center font-bold tracking-tight tabular-nums text-text dark:text-text-dark"
+                  style={{ fontSize: 44, lineHeight: 48 }}
                 >
                   {activeTankBatch?.currentQuantity != null
                     ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
                     : "--"}
                 </Text>
-                <Text className="mt-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+                <Text className="mt-1 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
                   {daysInCulture != null
                     ? `organismos · ${daysInCulture} ${daysInCulture === 1 ? "día" : "días"} de cultivo`
                     : "organismos vivos"}
                 </Text>
               </View>
             ) : (
-              <View className="my-4">
-                <Text className="text-2xl font-semibold text-text dark:text-text-dark">
+              <View className="my-4 items-center px-4">
+                <Text className="text-center text-2xl font-semibold text-text dark:text-text-dark">
                   {isMaintenance ? "En revisión técnica" : "Disponible para siembra"}
                 </Text>
-                <Text className="mt-1 text-xs text-textSecondary dark:text-textSecondary-dark">
+                <Text className="mt-1 text-center text-xs text-textSecondary dark:text-textSecondary-dark">
                   {isMaintenance
                     ? "Cambia el estado desde el menú (⋮) para volver a operar."
                     : "Sin lote activo actualmente."}
@@ -585,12 +591,14 @@ export default function EditTankScreen() {
 
             {/* Barra segmentada de supervivencia a todo lo ancho */}
             {isActive && survivalRate != null && (
-              <HeroSegmentedMeter
-                percent={survivalRate}
-                activeColor={meterColor}
-                inactiveColor={theme.backgroundSelected}
-                percentColor={survivalRate < 80 ? theme.warning : theme.text}
-              />
+              <View className="mt-1">
+                <HeroSegmentedMeter
+                  percent={survivalRate}
+                  activeColor={meterColor}
+                  inactiveColor={theme.backgroundSelected}
+                  percentColor={survivalRate < 80 ? theme.warning : theme.text}
+                />
+              </View>
             )}
           </View>
 
