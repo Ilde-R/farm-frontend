@@ -306,20 +306,21 @@ export default memo(function TankCard({
       }}
       className="justify-between rounded-2xl border bg-backgroundElement p-4 dark:bg-backgroundElement-dark"
     >
-      {/* 1. Fila superior: Nombre + estado minimalista (• Activo) */}
-      <View className="flex-row items-center justify-between gap-1.5">
+      {/* 1. Fila superior: Número destacado + estado minimalista (• Activo) */}
+      <View className="flex-row items-center justify-between gap-2">
         <Text
           maxFontSizeMultiplier={1.15}
-          className="min-w-0 flex-1 text-[13px] font-semibold tracking-tight text-text dark:text-text-dark"
           numberOfLines={1}
+          style={{ fontVariant: ["tabular-nums"] }}
+          className="shrink-0 text-base font-bold tracking-tight text-primary dark:text-primary-dark"
         >
-          Tanque {String(tankNumber).padStart(2, "0")}
+          {String(tankNumber).padStart(2, "0")}
         </Text>
 
-        <View className="shrink-0 flex-row items-center gap-1">
+        <View className="min-w-0 shrink flex-row items-center gap-1">
           <View
             style={{ backgroundColor: statusColor }}
-            className="h-1.5 w-1.5 rounded-full"
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
           />
           <Text
             maxFontSizeMultiplier={1.15}
