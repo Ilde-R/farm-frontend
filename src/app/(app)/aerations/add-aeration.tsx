@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import QrScanner from "@/core/components/qr-scanner";
 import Button from "@/core/components/ui/button";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -24,7 +25,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -291,7 +291,7 @@ export default function AddAerationScreen() {
               autoCapitalize="sentences"
             />
 
-            <View className="mb-2 flex-row items-center justify-between">
+            <View className="mb-2 flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
               <Text className="text-sm font-medium text-text dark:text-text-dark">
                 {canScanWifi && !manualWifiInput
                   ? ssid.trim() && !pickingNetwork

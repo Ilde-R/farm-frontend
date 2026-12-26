@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -14,7 +15,7 @@ import {
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Share, Text, TouchableOpacity, View } from "react-native";
+import { Share, TouchableOpacity, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -173,11 +174,20 @@ function SurvivalRing({
         )}
       </Svg>
 
-      <View className="absolute items-center justify-center">
-        <Text className="text-base font-bold tabular-nums text-text dark:text-text-dark">
+      <View className="absolute items-center justify-center px-1">
+        <Text
+          maxFontSizeMultiplier={1.08}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="text-base font-bold tabular-nums text-text dark:text-text-dark"
+        >
           {Math.round(clamped)}%
         </Text>
-        <Text className="text-[9px] font-medium text-textTertiary dark:text-textTertiary-dark">
+        <Text
+          maxFontSizeMultiplier={1.05}
+          numberOfLines={1}
+          className="text-[9px] font-medium text-textTertiary dark:text-textTertiary-dark"
+        >
           Superviv.
         </Text>
       </View>
@@ -322,7 +332,7 @@ export default function BatchReportScreen() {
 
           {/* ── Contexto del lote centrado ── */}
           <View className="mb-5 items-center">
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
               <View className="flex-row items-center gap-1.5">
                 <View
                   style={{
@@ -383,10 +393,12 @@ export default function BatchReportScreen() {
                   Total ingresado al lote
                 </Text>
                 <Text
+                  maxFontSizeMultiplier={1.12}
                   className="mt-1 font-bold tracking-tight tabular-nums text-text dark:text-text-dark"
                   style={{ fontSize: 32, lineHeight: 36 }}
                   numberOfLines={1}
                   adjustsFontSizeToFit
+                  minimumFontScale={0.72}
                 >
                   {formatQuantity(report.summary.totalAccountedIn)}
                 </Text>
@@ -406,43 +418,71 @@ export default function BatchReportScreen() {
 
             {/* Desglose de salidas y saldo */}
             <View className="mt-4 flex-row gap-3 border-t border-border/60 pt-3.5 dark:border-border-dark/60">
-              <View className="flex-1">
+              <View className="min-w-0 flex-1">
                 <View className="flex-row items-center gap-1.5">
                   <View
                     style={{ backgroundColor: theme.info }}
-                    className="h-1.5 w-1.5 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                   />
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                  <Text
+                    maxFontSizeMultiplier={1.12}
+                    numberOfLines={1}
+                    className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     Vendidos
                   </Text>
                 </View>
-                <Text className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                >
                   {formatQuantity(report.summary.totalSold)}
                 </Text>
-                <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.12}
+                  numberOfLines={1}
+                  className="text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                >
                   {report.summary.saleRate}% del lote
                 </Text>
               </View>
 
-              <View className="flex-1">
+              <View className="min-w-0 flex-1">
                 <View className="flex-row items-center gap-1.5">
                   <View
                     style={{ backgroundColor: theme.danger }}
-                    className="h-1.5 w-1.5 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                   />
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                  <Text
+                    maxFontSizeMultiplier={1.12}
+                    numberOfLines={1}
+                    className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     Mortandad
                   </Text>
                 </View>
-                <Text className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                >
                   {formatQuantity(report.summary.totalMortality)}
                 </Text>
-                <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.12}
+                  numberOfLines={1}
+                  className="text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                >
                   {report.summary.mortalityRate}% del lote
                 </Text>
               </View>
 
-              <View className="flex-1">
+              <View className="min-w-0 flex-1">
                 <View className="flex-row items-center gap-1.5">
                   <View
                     style={{
@@ -451,20 +491,34 @@ export default function BatchReportScreen() {
                           ? theme.warning
                           : theme.success,
                     }}
-                    className="h-1.5 w-1.5 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                   />
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                  <Text
+                    maxFontSizeMultiplier={1.12}
+                    numberOfLines={1}
+                    className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     {isHarvested ? "Traslados" : "En tanque"}
                   </Text>
                 </View>
-                <Text className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                >
                   {formatQuantity(
                     isHarvested
                       ? report.summary.totalTransferredOut
                       : report.batch.currentQuantity,
                   )}
                 </Text>
-                <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.12}
+                  numberOfLines={1}
+                  className="text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                >
                   {isHarvested
                     ? "enviados"
                     : report.summary.totalTransferredOut > 0

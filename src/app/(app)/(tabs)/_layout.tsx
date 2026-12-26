@@ -1,3 +1,4 @@
+import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { DEFAULT_THRESHOLD_PSI } from "@/features/aeration/constants/aeration.constants";
 import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
@@ -7,7 +8,7 @@ import * as Haptics from "expo-haptics";
 import { usePathname, useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useMemo, useState } from "react";
-import { Platform, Text, TouchableOpacity, View } from "react-native";
+import { Platform, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type TabIconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -56,7 +57,10 @@ function TabBarIconPill({
             backgroundColor: badgeColor,
           }}
         >
-          <Text className="text-[9px] font-bold leading-none text-white">
+          <Text
+            allowFontScaling={false}
+            className="text-[9px] font-bold leading-none text-white"
+          >
             {badgeCount > 9 ? "9+" : badgeCount}
           </Text>
         </View>
@@ -70,6 +74,7 @@ export default function TabsLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const { devices, latestReadings, thresholds } = useSocket();
   const [showCreateTank, setShowCreateTank] = useState(false);
 
@@ -99,9 +104,10 @@ export default function TabsLayout() {
   }, [devices, latestReadings, thresholds]);
 
   // Deja el espacio real de los botones/gestos del sistema (insets.bottom) + 8px de aire extra
-  // para que las etiquetas nunca choquen con la barra de 3 botones de Android.
+  // y crece suavemente si el usuario tiene letra grande (tope 1.15x para no invadir la pantalla).
+  const cappedTabFontScale = Math.min(Math.max(fontScale, 1), 1.15);
   const tabBarBottomPadding = insets.bottom + 8;
-  const tabBarHeight = 64 + tabBarBottomPadding;
+  const tabBarHeight = Math.round(64 + (cappedTabFontScale - 1) * 18) + tabBarBottomPadding;
   const fabBottom = tabBarHeight + 16;
   const activePillBg = `${theme.primary}1F`;
 
@@ -133,11 +139,23 @@ export default function TabsLayout() {
         screenOptions={{
           tabBarActiveTintColor: theme.primary,
           tabBarInactiveTintColor: theme.textSecondary,
-          tabBarLabelStyle: {
-            fontFamily: "Inter_600SemiBold",
-            fontSize: 11,
-            marginTop: 2,
-          },
+          tabBarAllowFontScaling: true,
+          tabBarLabel: ({ color, children }) => (
+            <Text
+              maxFontSizeMultiplier={1.12}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={{
+                color,
+                fontFamily: "Inter_600SemiBold",
+                fontSize: 11,
+                marginTop: 2,
+              }}
+            >
+              {children}
+            </Text>
+          ),
           tabBarIconStyle: {
             width: 56,
             height: 30,

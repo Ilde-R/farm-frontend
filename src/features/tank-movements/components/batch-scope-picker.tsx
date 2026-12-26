@@ -1,9 +1,10 @@
+import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { formatQuantity } from "@/core/utils/format";
 import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Pressable, ScrollView, TouchableOpacity, View } from "react-native";
 
 type BatchScopePickerProps = {
     visible: boolean;

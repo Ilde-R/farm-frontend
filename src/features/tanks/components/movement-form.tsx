@@ -1,5 +1,6 @@
 import Button from "@/core/components/ui/button";
 import Card from "@/core/components/ui/card";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useTheme } from "@/core/theme/use-theme";
 import type { CreateBatchPayload } from "@/features/batches/types/batch";
@@ -7,7 +8,7 @@ import { MovementType } from "@/features/tank-movements/types/tank-movement";
 import { TankStatus, type Tank } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useMemo, useState } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, TouchableOpacity, View } from "react-native";
 
 type DailyMovementData =
   | {
@@ -268,8 +269,12 @@ export default function MovementForm({
                     color={isSelected ? item.activeColor : theme.textSecondary}
                   />
                   <Text
+                    maxFontSizeMultiplier={1.12}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
                     style={{ color: isSelected ? item.activeColor : theme.text }}
-                    className="text-xs font-bold"
+                    className="shrink text-xs font-bold"
                   >
                     {item.label}
                   </Text>

@@ -1,5 +1,6 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useKeyboardHeight } from "@/core/hooks/use-keyboard-height";
@@ -16,7 +17,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ScrollView,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -344,7 +344,10 @@ export default function ForgotPasswordScreen() {
                                     : "border-border dark:border-border-dark",
                             )}
                           >
-                            <Text className="text-xl font-bold tabular-nums text-text dark:text-text-dark">
+                            <Text
+                              maxFontSizeMultiplier={1.15}
+                              className="text-xl font-bold tabular-nums text-text dark:text-text-dark"
+                            >
                               {digit}
                             </Text>
                           </View>

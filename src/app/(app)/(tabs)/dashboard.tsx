@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -22,7 +23,6 @@ import { useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -83,11 +83,20 @@ function SurvivalRing({
         )}
       </Svg>
 
-      <View className="absolute items-center justify-center">
-        <Text className="text-base font-bold tabular-nums text-text dark:text-text-dark">
+      <View className="absolute items-center justify-center px-1">
+        <Text
+          maxFontSizeMultiplier={1.08}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="text-base font-bold tabular-nums text-text dark:text-text-dark"
+        >
           {rate !== null ? `${Math.round(rate)}%` : "--"}
         </Text>
-        <Text className="text-[9px] font-medium text-textTertiary dark:text-textTertiary-dark">
+        <Text
+          maxFontSizeMultiplier={1.05}
+          numberOfLines={1}
+          className="text-[9px] font-medium text-textTertiary dark:text-textTertiary-dark"
+        >
           Superviv.
         </Text>
       </View>
@@ -510,10 +519,12 @@ export default function DashboardScreen() {
                   Población activa
                 </Text>
                 <Text
+                  maxFontSizeMultiplier={1.12}
                   className="mt-1 font-bold tracking-tight tabular-nums text-text dark:text-text-dark"
                   style={{ fontSize: 34, lineHeight: 38 }}
                   numberOfLines={1}
                   adjustsFontSizeToFit
+                  minimumFontScale={0.72}
                 >
                   {formatQuantity(summary.population.totalCurrentQuantity)}
                 </Text>
@@ -536,16 +547,26 @@ export default function DashboardScreen() {
             </View>
 
             {/* 3 métricas clave en el pie del hero */}
-            <View className="mt-4 flex-row gap-4 border-t border-border/60 pt-3.5 dark:border-border-dark/60">
+            <View className="mt-4 flex-row gap-3 border-t border-border/60 pt-3.5 dark:border-border-dark/60">
               <TouchableOpacity
                 activeOpacity={0.75}
                 onPress={() => router.push("/(app)/(tabs)/tanks")}
-                className="flex-1"
+                className="min-w-0 flex-1"
               >
-                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                >
                   Ocupación
                 </Text>
-                <Text className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                >
                   {Math.round(summary.tanks.occupancyRate)}%
                   <Text className="text-[11px] font-normal text-textTertiary dark:text-textTertiary-dark">
                     {" "}
@@ -566,12 +587,22 @@ export default function DashboardScreen() {
               <TouchableOpacity
                 activeOpacity={0.75}
                 onPress={() => router.push("/(app)/(tabs)/tanks")}
-                className="flex-1"
+                className="min-w-0 flex-1"
               >
-                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                >
                   Libres
                 </Text>
-                <Text className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                >
                   {summary.tanks.empty}
                   {summary.tanks.maintenance > 0 && (
                     <Text className="text-[11px] font-normal text-textTertiary dark:text-textTertiary-dark">
@@ -597,17 +628,27 @@ export default function DashboardScreen() {
               <TouchableOpacity
                 activeOpacity={0.75}
                 onPress={() => router.push("/(app)/(tabs)/sensors")}
-                className="flex-1"
+                className="min-w-0 flex-1"
               >
-                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <Text
+                  maxFontSizeMultiplier={1.15}
+                  numberOfLines={1}
+                  className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                >
                   Sensores
                 </Text>
                 <View className="mt-0.5 flex-row items-center gap-1.5">
                   <View
                     style={{ backgroundColor: aerationDotColor }}
-                    className="h-2 w-2 rounded-full"
+                    className="h-2 w-2 shrink-0 rounded-full"
                   />
-                  <Text className="text-base font-bold tabular-nums text-text dark:text-text-dark">
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    className="min-w-0 flex-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
+                  >
                     {liveAeration.onlineCount}
                     <Text className="text-[11px] font-normal text-textTertiary dark:text-textTertiary-dark">
                       /{liveAeration.totalBlowers}
@@ -615,6 +656,7 @@ export default function DashboardScreen() {
                   </Text>
                 </View>
                 <Text
+                  maxFontSizeMultiplier={1.12}
                   numberOfLines={1}
                   className="mt-1 text-[10px] text-textTertiary dark:text-textTertiary-dark"
                 >
@@ -883,18 +925,21 @@ export default function DashboardScreen() {
                     <View className="flex-row items-center gap-1.5">
                       <View
                         style={{ backgroundColor: item.color }}
-                        className="h-1.5 w-1.5 rounded-full"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
                       />
                       <Text
+                        maxFontSizeMultiplier={1.12}
                         numberOfLines={1}
-                        className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                        className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
                       >
                         {item.label}
                       </Text>
                     </View>
                     <Text
+                      maxFontSizeMultiplier={1.12}
                       numberOfLines={1}
                       adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                       className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
                     >
                       {formatQuantity(item.value)}

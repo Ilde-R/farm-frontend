@@ -1,9 +1,9 @@
+import Text, { DEFAULT_MAX_FONT_SCALE } from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useState, type ReactNode, type Ref } from "react";
 import {
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -61,6 +61,7 @@ export default function TextField({
 
         <TextInput
           ref={ref}
+          maxFontSizeMultiplier={DEFAULT_MAX_FONT_SCALE}
           {...textInputProps}
           secureTextEntry={hidden}
           onFocus={(event) => {

@@ -1,9 +1,10 @@
+import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import SaveIntervalPicker from "@/features/aeration/components/save-interval-picker";
 import { SENSOR_MAX_PSI } from "@/features/aeration/constants/aeration.constants";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { memo, useEffect, useState } from "react";
-import { Alert, Animated, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Animated, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { AerationChartReading, UpdateAerationPayload } from "../types/aeration";
 
@@ -166,6 +167,8 @@ export default memo(function BlowerCard({
   onDelete,
 }: BlowerCardProps) {
   const theme = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompactWidth = screenWidth < 360;
   const [selectingSave, setSelectingSave] = useState(false);
 
   const hasReading = psi !== null;
@@ -241,8 +244,10 @@ export default memo(function BlowerCard({
           </View>
         </View>
 
-        <View className="flex-row items-center gap-3.5">
+        <View className="shrink-0 flex-row items-center gap-3">
           <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
             style={{ color: statusColor }}
             className="text-xs font-semibold"
           >
@@ -281,23 +286,41 @@ export default memo(function BlowerCard({
       </View>
 
       {/* ── PSI + gráfica full-width ────────────────────────────────────── */}
-      <View className="mt-4 flex-row items-end gap-4">
-        <View className="shrink-0">
-          <Text className="mb-0.5 text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+      <View className="mt-4 flex-row items-end gap-3">
+        <View className="shrink-0" style={{ maxWidth: isCompactWidth ? "50%" : "48%" }}>
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            className="mb-0.5 text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark"
+          >
             Presión actual
           </Text>
           <Text
-            style={{ color: psiColor, fontSize: 52, lineHeight: 56 }}
+            maxFontSizeMultiplier={1.1}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={{
+              color: psiColor,
+              fontSize: isCompactWidth ? 42 : 50,
+              lineHeight: isCompactWidth ? 46 : 54,
+            }}
             className="font-black tracking-tight tabular-nums"
           >
             {psi != null ? Number(psi).toFixed(2) : "--"}
           </Text>
-          <View className="flex-row items-center gap-2">
-            <Text className="text-[11px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
+            <Text
+              maxFontSizeMultiplier={1.15}
+              className="text-[11px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark"
+            >
               PSI
             </Text>
             {liveTimeText && liveTimeText !== "--" && (
-              <Text className="text-[11px] tabular-nums text-textTertiary dark:text-textTertiary-dark">
+              <Text
+                maxFontSizeMultiplier={1.15}
+                className="text-[11px] tabular-nums text-textTertiary dark:text-textTertiary-dark"
+              >
                 · {liveTimeText}
               </Text>
             )}
@@ -305,7 +328,12 @@ export default memo(function BlowerCard({
           {isAlert && (
             <View className="mt-1.5 flex-row items-center gap-1">
               <MaterialCommunityIcons name="alert-circle" size={12} color={theme.danger} />
-              <Text style={{ color: theme.danger }} className="text-[11px] font-semibold">
+              <Text
+                maxFontSizeMultiplier={1.15}
+                numberOfLines={1}
+                style={{ color: theme.danger }}
+                className="text-[11px] font-semibold"
+              >
                 Bajo umbral {threshold.toFixed(1)}
               </Text>
             </View>
@@ -314,11 +342,19 @@ export default memo(function BlowerCard({
 
         <View className="min-w-0 flex-1">
           <View className="mb-1.5 flex-row items-center justify-between gap-2">
-            <Text className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark">
+            <Text
+              maxFontSizeMultiplier={1.15}
+              numberOfLines={1}
+              className="min-w-0 flex-1 text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark"
+            >
               Tendencia hoy
             </Text>
             {trendMin !== null && trendMax !== null && (
-              <Text className="text-[10px] font-medium tabular-nums text-textTertiary dark:text-textTertiary-dark">
+              <Text
+                maxFontSizeMultiplier={1.15}
+                numberOfLines={1}
+                className="shrink-0 text-[10px] font-medium tabular-nums text-textTertiary dark:text-textTertiary-dark"
+              >
                 {trendMin.toFixed(1)}–{trendMax.toFixed(1)}
               </Text>
             )}
@@ -360,37 +396,67 @@ export default memo(function BlowerCard({
       </View>
 
       {/* ── Métricas abiertas en 3 columnas (sin cajitas grises) ────────── */}
-      <View className="mt-4 flex-row gap-4">
-        <View className="flex-1">
-          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+      <View className="mt-4 flex-row gap-3">
+        <View className="min-w-0 flex-1">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark"
+          >
             Umbral
           </Text>
-          <Text className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark"
+          >
             {threshold.toFixed(1)} PSI
           </Text>
         </View>
 
-        <View className="flex-1">
-          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+        <View className="min-w-0 flex-1">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark"
+          >
             Guardado
           </Text>
-          <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            className="mt-0.5 text-sm font-bold text-text dark:text-text-dark"
+          >
             {formatSaveInterval(saveIntervalSeconds)}
           </Text>
         </View>
 
-        <View className="flex-1">
-          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+        <View className="min-w-0 flex-1">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark"
+          >
             Últ. registro
           </Text>
-          <Text className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark">
+          <Text
+            maxFontSizeMultiplier={1.15}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark"
+          >
             {lastSaveText}
           </Text>
         </View>
       </View>
 
       {/* ── Telemetría discreta del ESP32 ───────────────────────────────── */}
-      <View className="mt-3 flex-row items-center justify-between pt-2">
+      <View className="mt-3 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2">
         <View className="flex-row items-center gap-1">
           <MaterialCommunityIcons name={wifiMeta.icon} size={14} color={wifiMeta.color} />
           <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">

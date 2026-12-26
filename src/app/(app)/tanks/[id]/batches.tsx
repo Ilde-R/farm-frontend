@@ -2,6 +2,7 @@ import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -12,7 +13,7 @@ import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { memo, useCallback, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 const BATCH_METER_SEGMENTS = 18;
 

@@ -1,7 +1,8 @@
+import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { formatQuantity } from "@/core/utils/format";
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import type { DashboardDailyPoint, DashboardPeriod } from "../types/dashboard";
 
 export type MovementChartMetric = "sales" | "mortality" | "transfers";

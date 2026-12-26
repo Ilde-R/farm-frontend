@@ -1,3 +1,4 @@
+import Text from "@/core/components/ui/text";
 import { useKeyboardHeight } from "@/core/hooks/use-keyboard-height";
 import { useTheme } from "@/core/theme/use-theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -7,7 +8,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleProp,
-  Text,
   TouchableOpacity,
   View,
   ViewStyle,
@@ -40,8 +40,8 @@ export default function ScreenLayout({
   const keyboardHeight = useKeyboardHeight();
 
   const Header = title ? (
-    <View className="mb-4 flex-row items-center justify-between">
-      <View className="flex-row items-center gap-1">
+    <View className="mb-4 flex-row items-center justify-between gap-2">
+      <View className="min-w-0 flex-1 flex-row items-center gap-1">
         {showBackButton && (
           <TouchableOpacity
             accessibilityRole="button"
@@ -49,18 +49,24 @@ export default function ScreenLayout({
             activeOpacity={0.7}
             hitSlop={8}
             onPress={() => router.back()}
-            className="-ml-2 h-10 w-10 items-center justify-center rounded-full active:bg-backgroundSelected dark:active:bg-backgroundSelected-dark"
+            className="-ml-2 h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-backgroundSelected dark:active:bg-backgroundSelected-dark"
           >
             <MaterialCommunityIcons name="arrow-left" size={24} color={theme.text} />
           </TouchableOpacity>
         )}
-        <Text className="text-3xl font-bold tracking-tight text-text dark:text-text-dark">
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+          maxFontSizeMultiplier={1.18}
+          className="min-w-0 flex-1 text-3xl font-bold tracking-tight text-text dark:text-text-dark"
+        >
           {title}
         </Text>
       </View>
 
       {headerRight && (
-        <View className="flex-row items-center gap-2">{headerRight}</View>
+        <View className="shrink-0 flex-row items-center gap-2">{headerRight}</View>
       )}
     </View>
   ) : null;

@@ -3,6 +3,7 @@ import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -19,7 +20,7 @@ import { tankKeys } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Linking, Text, View } from "react-native";
+import { Linking, View } from "react-native";
 
 const SUPPORT_WHATSAPP_E164 = "527714405760";
 const SUPPORT_WHATSAPP_DISPLAY = "771 440 5760";

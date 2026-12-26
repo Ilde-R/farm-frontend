@@ -1,5 +1,6 @@
 import Button from "@/core/components/ui/button";
 import KeyboardModalSheet from "@/core/components/ui/keyboard-modal-sheet";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
@@ -11,7 +12,6 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useMemo, useState } from "react";
 import {
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -214,15 +214,21 @@ export default function CreateTankModal({ visible, onClose }: CreateTankModalPro
                         color={isSelected ? accent : theme.textSecondary}
                       />
                       <Text
+                        maxFontSizeMultiplier={1.12}
                         style={{ color: isSelected ? accent : theme.text }}
                         className="mt-1.5 text-xs font-bold"
                         numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.72}
                       >
                         {TANK_STATUS_LABELS[opt.value]}
                       </Text>
                       <Text
+                        maxFontSizeMultiplier={1.1}
                         className="mt-0.5 text-center text-[10px] text-textTertiary dark:text-textTertiary-dark"
                         numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
                       >
                         {opt.hint}
                       </Text>

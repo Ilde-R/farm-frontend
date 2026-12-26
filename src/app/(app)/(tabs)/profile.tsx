@@ -1,5 +1,6 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
@@ -10,7 +11,7 @@ import { useSubscriptionMe } from "@/features/subscriptions/hooks/use-subscripti
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { Alert, TouchableOpacity, View } from "react-native";
 
 type ViewMode = "view" | "edit";
 

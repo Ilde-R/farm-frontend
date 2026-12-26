@@ -2,6 +2,7 @@ import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import KeyboardModalSheet from "@/core/components/ui/keyboard-modal-sheet";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -49,7 +50,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -568,7 +568,7 @@ export default function EditTankScreen() {
           {/* ── Hero centrado full-width (sin caja) ── */}
           <View className="pb-6">
             {/* Estado minimalista + fecha de siembra centrados */}
-            <View className="flex-row items-center justify-center gap-2">
+            <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
               <View className="flex-row items-center gap-1.5">
                 <View
                   style={{ backgroundColor: statusColor }}
@@ -596,10 +596,18 @@ export default function EditTankScreen() {
 
             {/* Cifra principal centrada */}
             {isActive ? (
-              <View className="my-4 items-center">
+              <View key="hero-active" className="my-4 items-center">
                 <Text
-                  className="text-center font-bold tracking-tight tabular-nums text-text dark:text-text-dark"
-                  style={{ fontSize: 44, lineHeight: 48 }}
+                  maxFontSizeMultiplier={1.12}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                  className="text-center font-bold tracking-tight text-text dark:text-text-dark"
+                  style={{
+                    fontSize: 44,
+                    lineHeight: 48,
+                    fontVariant: ["tabular-nums"],
+                  }}
                 >
                   {activeTankBatch?.currentQuantity != null
                     ? activeTankBatch.currentQuantity.toLocaleString("es-MX")
@@ -612,7 +620,7 @@ export default function EditTankScreen() {
                 </Text>
               </View>
             ) : (
-              <View className="my-4 items-center px-4">
+              <View key="hero-inactive" className="my-4 items-center px-4">
                 <Text className="text-center text-2xl font-semibold text-text dark:text-text-dark">
                   {isMaintenance ? "En revisión técnica" : "Disponible para siembra"}
                 </Text>
@@ -643,6 +651,7 @@ export default function EditTankScreen() {
             isActive && activeTankBatch ? (
               activeTankBatch.currentQuantity === 0 ? (
                 <TouchableOpacity
+                  key="action-harvest-only"
                   accessibilityRole="button"
                   activeOpacity={0.85}
                   disabled={isHarvesting}
@@ -677,7 +686,10 @@ export default function EditTankScreen() {
                       color={theme.primaryForeground}
                     />
                     <Text
+                      maxFontSizeMultiplier={1.15}
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
                       className="text-sm font-semibold text-primaryForeground dark:text-primaryForeground-dark"
                     >
                       Movimiento
@@ -689,7 +701,7 @@ export default function EditTankScreen() {
                     activeOpacity={0.8}
                     disabled={isHarvesting}
                     onPress={confirmHarvestActiveBatch}
-                    className="flex-row items-center justify-center gap-1.5 rounded-2xl bg-primary/10 px-4 py-3.5 dark:bg-primary-dark/15"
+                    className="flex-row items-center justify-center gap-1.5 rounded-2xl bg-primary/10 px-3.5 py-3.5 dark:bg-primary-dark/15"
                   >
                     {isHarvesting ? (
                       <ActivityIndicator size="small" color={theme.primary} />
@@ -701,7 +713,10 @@ export default function EditTankScreen() {
                       />
                     )}
                     <Text
+                      maxFontSizeMultiplier={1.15}
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
                       className="text-sm font-semibold text-primary dark:text-primary-dark"
                     >
                       {isHarvesting ? "Cerrando..." : "Cerrar lote"}
@@ -711,6 +726,7 @@ export default function EditTankScreen() {
               )
             ) : (
               <TouchableOpacity
+                key="action-sowing"
                 accessibilityRole="button"
                 activeOpacity={0.85}
                 onPress={() => setShowMovementSheet(true)}
@@ -950,7 +966,11 @@ export default function EditTankScreen() {
                     }`}
                   >
                     <Text
-                      className={`text-xs ${
+                      maxFontSizeMultiplier={1.12}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                      className={`px-1 text-xs ${
                         isSelected
                           ? "font-bold text-text dark:text-text-dark"
                           : "font-medium text-textSecondary dark:text-textSecondary-dark"

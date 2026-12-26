@@ -1,5 +1,6 @@
+import Text from "@/core/components/ui/text";
 import { cn } from "@/core/utils/cn";
-import { View, Text } from "react-native";
+import { View } from "react-native";
 
 export type StatusPillTone = "success" | "warning" | "danger" | "info" | "neutral";
 

@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
@@ -21,7 +22,10 @@ import {
   type TankMovementGroup,
 } from "@/features/tank-movements/types/tank-movement";
 import { getMovementBatchIdForTank } from "@/features/tank-movements/utils/movement-batch";
-import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card";
+import TankCard, {
+  getTankMapNodeSize,
+  TANK_MAP_MAX_WIDTH,
+} from "@/features/tanks/components/tank-card";
 import TankFlowOverlay, {
   type TankConnection,
 } from "@/features/tanks/components/tank-flow-overlay";
@@ -34,7 +38,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -66,7 +69,7 @@ export default function MapDetailScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const toast = useToast();
-  const tankCardSize = getTankCardSize(width);
+  const tankNodeSize = getTankMapNodeSize(width);
 
   const {
     tanks,
@@ -326,12 +329,32 @@ export default function MapDetailScreen() {
   const hasNoTanks = !showSkeletons && !loadError && sortedTanks.length === 0;
 
   const setTankPosition =
-    (tankNumber: number) =>
+    (tankNumber: number, columnIndex: number) =>
     ({ nativeEvent }: { nativeEvent: { layout: TankPosition } }) => {
-      setTankPositions((positions) => ({
-        ...positions,
-        [tankNumber]: nativeEvent.layout,
-      }));
+      const { x, y, width: cellWidth } = nativeEvent.layout;
+      const nodeX = columnIndex === 0 ? x : x + cellWidth - tankNodeSize;
+      const nextLayout: TankPosition = {
+        x: nodeX,
+        y,
+        width: tankNodeSize,
+        height: tankNodeSize,
+      };
+      setTankPositions((positions) => {
+        const prev = positions[tankNumber];
+        if (
+          prev &&
+          Math.abs(prev.x - nextLayout.x) < 0.5 &&
+          Math.abs(prev.y - nextLayout.y) < 0.5 &&
+          Math.abs(prev.width - nextLayout.width) < 0.5 &&
+          Math.abs(prev.height - nextLayout.height) < 0.5
+        ) {
+          return positions;
+        }
+        return {
+          ...positions,
+          [tankNumber]: nextLayout,
+        };
+      });
     };
 
   const batchButtonLabel = selectedBatch
@@ -518,16 +541,26 @@ export default function MapDetailScreen() {
         {showSkeletons && (
           <View>
             <Skeleton className="mb-5 h-11 w-full rounded-2xl" />
-            <View className="flex-row flex-wrap justify-between gap-y-11">
+            <View
+              style={{ maxWidth: TANK_MAP_MAX_WIDTH }}
+              className="mx-auto w-full flex-row flex-wrap gap-y-14"
+            >
               {[0, 1, 2, 3].map((key) => (
-                <Skeleton
+                <View
                   key={key}
-                  style={{
-                    width: tankCardSize,
-                    height: tankCardSize,
-                    borderRadius: tankCardSize / 2,
-                  }}
-                />
+                  className={cn(
+                    "w-1/2",
+                    key % 2 === 0 ? "items-start" : "items-end",
+                  )}
+                >
+                  <Skeleton
+                    style={{
+                      width: tankNodeSize,
+                      height: tankNodeSize,
+                      borderRadius: tankNodeSize / 2,
+                    }}
+                  />
+                </View>
               ))}
             </View>
           </View>
@@ -548,7 +581,10 @@ export default function MapDetailScreen() {
 
         {/* ── Mapa de nodos circulares + tuberías animadas ── */}
         {!showSkeletons && sortedTanks.length > 0 && (
-          <View className="relative">
+          <View
+            style={{ maxWidth: TANK_MAP_MAX_WIDTH }}
+            className="relative mx-auto w-full"
+          >
             <TankFlowOverlay
               tankPositions={tankPositions}
               visibleConnections={visibleConnections}
@@ -556,8 +592,9 @@ export default function MapDetailScreen() {
               reducedMotion={reducedMotion}
             />
 
-            <View className="flex-row flex-wrap justify-between gap-y-12">
-              {sortedTanks.map((tank) => {
+            <View className="flex-row flex-wrap gap-y-14">
+              {sortedTanks.map((tank, index) => {
+                const columnIndex = index % 2;
                 const isConnected =
                   !flowDirection ||
                   tank.id === id ||
@@ -572,34 +609,48 @@ export default function MapDetailScreen() {
                 return (
                   <View
                     key={tank.id}
-                    style={{ width: tankCardSize, height: tankCardSize }}
-                    onLayout={setTankPosition(tank.tankNumber)}
-                    className={cn(isConnected ? "opacity-100" : "opacity-25")}
-                  >
-                    <TankCard
-                      size={tankCardSize}
-                      highlighted={isSelectedTank}
-                      shape="circle"
-                      tankNumber={tank.tankNumber}
-                      tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
-                      currentQuantity={tank.activeBatch?.currentQuantity}
-                      onPress={
-                        hasConnectionDetail
-                          ? () => handleTankPress(tank)
-                          : undefined
-                      }
-                    />
-                    {flowDirection && quantity !== undefined && (
-                      <View className="absolute -bottom-7 w-full items-center">
-                        <View className="rounded-full bg-primary/10 px-2.5 py-0.5 dark:bg-primary-dark/15">
-                          <Text className="text-[11px] font-semibold tabular-nums text-primary dark:text-primary-dark">
-                            {isSelectedTank
-                              ? `${isIngreso ? "+" : "−"}${formatQuantity(quantity)}`
-                              : `${formatQuantity(quantity)} org.`}
-                          </Text>
-                        </View>
-                      </View>
+                    onLayout={setTankPosition(tank.tankNumber, columnIndex)}
+                    className={cn(
+                      "w-1/2",
+                      columnIndex === 0 ? "items-start" : "items-end",
+                      isConnected ? "opacity-100" : "opacity-25",
                     )}
+                  >
+                    <View
+                      style={{ width: tankNodeSize, height: tankNodeSize }}
+                      className="relative"
+                    >
+                      <TankCard
+                        size={tankNodeSize}
+                        highlighted={isSelectedTank}
+                        shape="circle"
+                        tankNumber={tank.tankNumber}
+                        tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
+                        currentQuantity={tank.activeBatch?.currentQuantity}
+                        onPress={
+                          hasConnectionDetail
+                            ? () => handleTankPress(tank)
+                            : undefined
+                        }
+                      />
+                      {flowDirection && quantity !== undefined && (
+                        <View className="absolute -bottom-7 -left-3 -right-3 items-center">
+                          <View className="rounded-full bg-primary/10 px-2.5 py-0.5 dark:bg-primary-dark/15">
+                            <Text
+                              maxFontSizeMultiplier={1.1}
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              minimumFontScale={0.8}
+                              className="text-[11px] font-semibold tabular-nums text-primary dark:text-primary-dark"
+                            >
+                              {isSelectedTank
+                                ? `${isIngreso ? "+" : "−"}${formatQuantity(quantity)}`
+                                : `${formatQuantity(quantity)} org.`}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+                    </View>
                   </View>
                 );
               })}

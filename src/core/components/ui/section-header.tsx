@@ -1,6 +1,7 @@
+import Text from "@/core/components/ui/text";
 import { cn } from "@/core/utils/cn";
 import { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 interface SectionHeaderProps {
   /** Small uppercase label above the title. */

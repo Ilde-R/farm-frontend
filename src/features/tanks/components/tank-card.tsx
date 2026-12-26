@@ -1,10 +1,11 @@
+import Text from "@/core/components/ui/text";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { TANK_STATUS_CONFIG } from "@/features/tanks/constants/tank.constants";
 import { TankStatus } from "@/features/tanks/types/tank";
 import { getDaysInCulture } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { memo } from "react";
-import { Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { TouchableOpacity, useWindowDimensions, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 type TankCardProps = {
@@ -22,10 +23,22 @@ type TankCardProps = {
 
 const METER_SEGMENTS = 12;
 
+export const TANK_MAP_MAX_WIDTH = 420;
+
 export function getTankCardSize(screenWidth: number) {
   const contentWidth = Math.min(screenWidth, 768) - 32;
   const raw = Math.min(contentWidth / 2 - 6, 196);
   // Entero par para que el radio (size / 2) sea exacto en cualquier densidad Android.
+  return Math.floor(raw / 2) * 2;
+}
+
+export function getTankMapNodeSize(screenWidth: number) {
+  const mapWidth = Math.min(
+    Math.max(screenWidth - 32, 260),
+    TANK_MAP_MAX_WIDTH,
+  );
+  // ~32.5% del ancho para cada estanque circular → deja ~35% de pasillo central para flechas claras.
+  const raw = Math.min(Math.max(mapWidth * 0.325, 100), 124);
   return Math.floor(raw / 2) * 2;
 }
 
@@ -46,13 +59,19 @@ function SegmentedMeter({
 
   return (
     <View>
-      <View className="mb-1.5 flex-row items-center justify-between">
-        <Text className="text-[10px] font-medium text-textSecondary dark:text-textSecondary-dark">
+      <View className="mb-1.5 flex-row items-center justify-between gap-1">
+        <Text
+          maxFontSizeMultiplier={1.15}
+          numberOfLines={1}
+          className="min-w-0 flex-1 text-[10px] font-medium text-textSecondary dark:text-textSecondary-dark"
+        >
           {label}
         </Text>
         <Text
+          maxFontSizeMultiplier={1.15}
+          numberOfLines={1}
           style={{ color: percentColor }}
-          className="text-[11px] font-semibold tabular-nums"
+          className="shrink-0 text-[11px] font-semibold tabular-nums"
         >
           {percent}%
         </Text>
@@ -122,8 +141,9 @@ export default memo(function TankCard({
   if (shape === "circle") {
     const isSelected = highlighted;
     const diameter = Math.floor(cardSize / 2) * 2;
+    const isCompactCircle = diameter <= 128;
     const radius = diameter / 2;
-    const strokeWidth = isSelected ? 2 : 1;
+    const strokeWidth = isSelected ? 2.5 : 1;
     const strokeColor = isSelected ? theme.primary : theme.border;
 
     return (
@@ -135,8 +155,10 @@ export default memo(function TankCard({
         style={{
           width: diameter,
           height: diameter,
+          paddingHorizontal: isCompactCircle ? 8 : 12,
+          paddingVertical: isCompactCircle ? 11 : 16,
         }}
-        className="relative items-center justify-between px-3 py-4"
+        className="relative items-center justify-between"
       >
         {/* Círculo vectorial SVG: garantiza circunferencia perfecta en Android sin artefactos octagonales */}
         <Svg
@@ -157,10 +179,10 @@ export default memo(function TankCard({
             <Circle
               cx={radius}
               cy={radius}
-              r={radius - 6}
+              r={radius - (isCompactCircle ? 5 : 6)}
               fill="none"
               stroke={theme.primary}
-              strokeOpacity={0.18}
+              strokeOpacity={0.22}
               strokeWidth={1}
             />
           )}
@@ -168,38 +190,65 @@ export default memo(function TankCard({
 
         {/* 1. Header: Código limpio del tanque */}
         <Text
+          maxFontSizeMultiplier={1.08}
+          numberOfLines={1}
           style={{
             color: isSelected ? theme.primary : theme.textSecondary,
+            fontSize: isCompactCircle ? 10 : 11,
           }}
-          className="text-[11px] font-bold tracking-wider"
+          className="font-bold tracking-wider"
         >
           T-{String(tankNumber).padStart(2, "0")}
         </Text>
 
         {/* 2. Centro: Población viva */}
-        <View className="my-auto items-center justify-center px-1">
+        <View className="my-auto w-full items-center justify-center px-0.5">
           {isActive ? (
             <>
               <Text
+                maxFontSizeMultiplier={1.08}
                 className="text-center font-bold tracking-tight text-text dark:text-text-dark"
-                style={{ fontSize: 21, lineHeight: 24 }}
+                style={{
+                  fontSize: isCompactCircle ? 17 : 20,
+                  lineHeight: isCompactCircle ? 20 : 24,
+                }}
                 numberOfLines={1}
                 adjustsFontSizeToFit
+                minimumFontScale={0.68}
               >
                 {currentQuantity != null
                   ? currentQuantity.toLocaleString("es-MX")
                   : "--"}
               </Text>
-              <Text className="mt-0.5 text-[10px] text-textTertiary dark:text-textTertiary-dark">
+              <Text
+                maxFontSizeMultiplier={1.05}
+                numberOfLines={1}
+                style={{ fontSize: isCompactCircle ? 9.5 : 10 }}
+                className="text-textTertiary dark:text-textTertiary-dark"
+              >
                 organismos
               </Text>
             </>
           ) : isEmpty ? (
-            <Text className="text-xs font-medium text-textTertiary dark:text-textTertiary-dark">
+            <Text
+              maxFontSizeMultiplier={1.08}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={{ fontSize: isCompactCircle ? 11 : 12 }}
+              className="font-medium text-textTertiary dark:text-textTertiary-dark"
+            >
               Disponible
             </Text>
           ) : (
-            <Text className="text-xs font-medium text-warning dark:text-warning-dark">
+            <Text
+              maxFontSizeMultiplier={1.08}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={{ fontSize: isCompactCircle ? 11 : 12 }}
+              className="font-medium text-warning dark:text-warning-dark"
+            >
               En revisión
             </Text>
           )}
@@ -212,8 +261,13 @@ export default memo(function TankCard({
             className="h-1.5 w-1.5 rounded-full"
           />
           <Text
-            style={{ color: statusColor }}
-            className="text-[10px] font-medium"
+            maxFontSizeMultiplier={1.05}
+            numberOfLines={1}
+            style={{
+              color: statusColor,
+              fontSize: isCompactCircle ? 9.5 : 10,
+            }}
+            className="font-medium"
           >
             {shortStatusLabel}
           </Text>
@@ -253,20 +307,22 @@ export default memo(function TankCard({
       className="justify-between rounded-2xl border bg-backgroundElement p-4 dark:bg-backgroundElement-dark"
     >
       {/* 1. Fila superior: Nombre + estado minimalista (• Activo) */}
-      <View className="flex-row items-center justify-between gap-1">
+      <View className="flex-row items-center justify-between gap-1.5">
         <Text
-          className="text-[13px] font-semibold tracking-tight text-text dark:text-text-dark"
+          maxFontSizeMultiplier={1.15}
+          className="min-w-0 flex-1 text-[13px] font-semibold tracking-tight text-text dark:text-text-dark"
           numberOfLines={1}
         >
           Tanque {String(tankNumber).padStart(2, "0")}
         </Text>
 
-        <View className="flex-row items-center gap-1">
+        <View className="shrink-0 flex-row items-center gap-1">
           <View
             style={{ backgroundColor: statusColor }}
             className="h-1.5 w-1.5 rounded-full"
           />
           <Text
+            maxFontSizeMultiplier={1.15}
             style={{ color: statusColor }}
             className="text-[11px] font-medium"
             numberOfLines={1}
@@ -278,16 +334,19 @@ export default memo(function TankCard({
 
       {/* 2. Contenido central */}
       {isActive ? (
-        <View className="my-3">
+        <View key="card-active" className="my-3">
           <Text
+            maxFontSizeMultiplier={1.15}
             className="font-bold tracking-tight text-text dark:text-text-dark"
-            style={{ fontSize: 26, lineHeight: 30 }}
+            style={{ fontSize: 26, lineHeight: 30, fontVariant: ["tabular-nums"] }}
             numberOfLines={1}
             adjustsFontSizeToFit
+            minimumFontScale={0.72}
           >
             {currentQuantity != null ? currentQuantity.toLocaleString("es-MX") : "--"}
           </Text>
           <Text
+            maxFontSizeMultiplier={1.15}
             className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark"
             numberOfLines={1}
           >
@@ -297,13 +356,13 @@ export default memo(function TankCard({
           </Text>
         </View>
       ) : isEmpty ? (
-        <View className="my-3">
+        <View key="card-empty" className="my-3">
           <Text className="text-[15px] font-medium text-textTertiary dark:text-textTertiary-dark">
             Disponible
           </Text>
         </View>
       ) : (
-        <View className="my-3">
+        <View key="card-maintenance" className="my-3">
           <Text className="text-[15px] font-medium text-warning dark:text-warning-dark">
             En revisión
           </Text>

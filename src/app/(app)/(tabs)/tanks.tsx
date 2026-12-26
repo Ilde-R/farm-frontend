@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
@@ -20,7 +21,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -296,16 +296,22 @@ export default function TanksScreen() {
               }}
               className="mb-4 rounded-2xl border bg-backgroundElement px-4 py-3.5 dark:bg-backgroundElement-dark"
             >
-              <View className="flex-row gap-4">
+              <View className="flex-row gap-3">
                 {/* Columna 1: Población */}
-                <View className="flex-1">
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <View className="min-w-0 flex-1">
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    numberOfLines={1}
+                    className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     Población
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={1.15}
                     className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
                     numberOfLines={1}
                     adjustsFontSizeToFit
+                    minimumFontScale={0.72}
                   >
                     {kpis.organisms.toLocaleString("es-MX")}
                   </Text>
@@ -321,13 +327,20 @@ export default function TanksScreen() {
                 </View>
 
                 {/* Columna 2: Activos */}
-                <View className="flex-1">
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <View className="min-w-0 flex-1">
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    numberOfLines={1}
+                    className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     Activos
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={1.15}
                     className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
                   >
                     {kpis.active}
                     <Text className="text-xs font-normal text-textTertiary dark:text-textTertiary-dark">
@@ -347,13 +360,20 @@ export default function TanksScreen() {
                 </View>
 
                 {/* Columna 3: Libres */}
-                <View className="flex-1">
-                  <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                <View className="min-w-0 flex-1">
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    numberOfLines={1}
+                    className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                  >
                     Libres
                   </Text>
                   <Text
+                    maxFontSizeMultiplier={1.15}
                     className="mt-1 text-lg font-bold tracking-tight text-text dark:text-text-dark"
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
                   >
                     {kpis.empty}
                   </Text>

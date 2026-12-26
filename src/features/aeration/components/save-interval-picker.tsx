@@ -1,4 +1,5 @@
 import KeyboardModalSheet from "@/core/components/ui/keyboard-modal-sheet";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import ThresholdSlider from "@/core/components/ui/threshold-slider";
 import {
@@ -11,7 +12,6 @@ import { useState } from "react";
 import {
   Keyboard,
   ScrollView,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

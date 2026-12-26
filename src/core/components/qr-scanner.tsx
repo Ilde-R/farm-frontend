@@ -1,11 +1,11 @@
 import Button from "@/core/components/ui/button";
+import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useState } from "react";
 import {
   ActivityIndicator,
   Modal,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

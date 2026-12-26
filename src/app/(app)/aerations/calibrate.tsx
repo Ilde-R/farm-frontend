@@ -1,6 +1,7 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
+import Text from "@/core/components/ui/text";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
@@ -14,7 +15,7 @@ import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
 import { updateAerationConfigService } from "@/features/aeration/services/aeration.service";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useMemo, useState } from "react";
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { Alert, TouchableOpacity, View } from "react-native";
 
 interface CalibrationRowProps {
   blowerId: string;

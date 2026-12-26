@@ -1,10 +1,10 @@
+import Text from "@/core/components/ui/text";
 import { Colors } from "@/core/constants/theme";
 import { logger } from "@/core/utils/logger";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import {
   Appearance,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";

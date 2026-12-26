@@ -1,3 +1,4 @@
+import Text from "@/core/components/ui/text";
 import { cn } from "@/core/utils/cn";
 import { useTheme } from "@/core/theme/use-theme";
 import * as Haptics from "expo-haptics";
@@ -5,7 +6,6 @@ import { ReactNode } from "react";
 import {
   ActivityIndicator,
   Platform,
-  Text,
   TouchableOpacity,
   type TouchableOpacityProps,
 } from "react-native";
@@ -102,6 +102,10 @@ export default function Button({
         <>
           {icon}
           <Text
+            maxFontSizeMultiplier={1.2}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
             className={cn(
               "font-semibold",
               TEXT_CLASSES[variant],
