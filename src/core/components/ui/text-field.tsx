@@ -1,7 +1,7 @@
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import {
   Text,
   TextInput,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 
 interface TextFieldProps extends TextInputProps {
+  ref?: Ref<TextInput>;
   label?: string;
   error?: string;
   containerClassName?: string;
@@ -21,6 +22,7 @@ interface TextFieldProps extends TextInputProps {
 }
 
 export default function TextField({
+  ref,
   label,
   error,
   containerClassName,
@@ -58,6 +60,7 @@ export default function TextField({
         {leftAdornment}
 
         <TextInput
+          ref={ref}
           {...textInputProps}
           secureTextEntry={hidden}
           onFocus={(event) => {

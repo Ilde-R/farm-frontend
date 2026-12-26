@@ -9,18 +9,39 @@ import {
   configureEsp32Service,
   createAerationDeviceService,
 } from "@/features/aeration/services/aeration.service";
+import {
+  isWifiScannerAvailable,
+  scanWifiNetworks,
+  type ScannedWifiNetwork,
+  type WifiScanErrorCode,
+} from "@/features/aeration/services/wifi-scanner.service";
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+
+type WifiSignalIcon =
+  | "wifi-strength-4"
+  | "wifi-strength-3"
+  | "wifi-strength-2"
+  | "wifi-strength-1";
+
+function getSignalIcon(rssi: number): WifiSignalIcon {
+  if (rssi >= -60) return "wifi-strength-4";
+  if (rssi >= -70) return "wifi-strength-3";
+  if (rssi >= -80) return "wifi-strength-2";
+  return "wifi-strength-1";
+}
 
 type FlowStep =
   | "form"
@@ -77,6 +98,61 @@ export default function AddAerationScreen() {
     "provisioning",
   );
 
+  const canScanWifi = isWifiScannerAvailable();
+  const [wifiNetworks, setWifiNetworks] = useState<ScannedWifiNetwork[]>([]);
+  const [scanningWifi, setScanningWifi] = useState(canScanWifi);
+  const [hasScannedWifi, setHasScannedWifi] = useState(false);
+  const [wifiScanError, setWifiScanError] = useState<string | null>(null);
+  const [wifiScanErrorCode, setWifiScanErrorCode] =
+    useState<WifiScanErrorCode | null>(null);
+  const [manualWifiInput, setManualWifiInput] = useState(!canScanWifi);
+  const [pickingNetwork, setPickingNetwork] = useState(true);
+  const [showAllNetworks, setShowAllNetworks] = useState(false);
+  const passwordInputRef = useRef<TextInput>(null);
+
+  const handleScanWifi = useCallback(async (requestPermission = true) => {
+    setScanningWifi(true);
+    setWifiScanError(null);
+    setWifiScanErrorCode(null);
+
+    const result = await scanWifiNetworks({ requestPermission });
+    setHasScannedWifi(true);
+    setScanningWifi(false);
+
+    if (result.errorMessage) {
+      setWifiScanError(result.errorMessage);
+      setWifiScanErrorCode(result.errorCode ?? "SCAN_FAILED");
+      return;
+    }
+
+    setWifiNetworks(result.networks);
+    if (result.networks.length > 0) {
+      setManualWifiInput(false);
+    }
+  }, []);
+
+  // Al abrir la pantalla en Android, busca automáticamente las redes Wi-Fi disponibles.
+  useEffect(() => {
+    if (!canScanWifi) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) {
+        return handleScanWifi(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [canScanWifi, handleScanWifi]);
+
+  const selectedNetwork = useMemo(
+    () => wifiNetworks.find((net) => net.ssid === ssid.trim()) ?? null,
+    [wifiNetworks, ssid],
+  );
+  const visibleNetworks = showAllNetworks
+    ? wifiNetworks
+    : wifiNetworks.slice(0, 5);
+
   function clearFieldError(field: string) {
     setFieldErrors((previous) => {
       const next = { ...previous };
@@ -93,7 +169,9 @@ export default function AddAerationScreen() {
       nextErrors.blowerName = "Escribe un nombre para identificar el soplador";
     }
     if (!ssid.trim()) {
-      nextErrors.ssid = "Escribe el nombre de la red Wi-Fi";
+      nextErrors.ssid = canScanWifi
+        ? "Selecciona una red Wi-Fi"
+        : "Escribe el nombre de la red Wi-Fi";
     }
     if (!password.trim()) {
       nextErrors.password = "Escribe la contraseña del Wi-Fi";
@@ -150,10 +228,24 @@ export default function AddAerationScreen() {
     }
   }
 
+  function handleSelectWifi(network: ScannedWifiNetwork) {
+    setSsid(network.ssid);
+    clearFieldError("ssid");
+    setManualWifiInput(false);
+    setPickingNetwork(false);
+    setTimeout(() => {
+      passwordInputRef.current?.focus();
+    }, 80);
+  }
+
   function handleQrScanned(scannedSsid: string, scannedPassword: string) {
     setSsid(scannedSsid);
     setPassword(scannedPassword);
-    if (scannedSsid.trim()) clearFieldError("ssid");
+    if (scannedSsid.trim()) {
+      clearFieldError("ssid");
+      setManualWifiInput(false);
+      setPickingNetwork(false);
+    }
     if (scannedPassword.trim()) clearFieldError("password");
   }
 
@@ -165,6 +257,7 @@ export default function AddAerationScreen() {
     setDeviceKey("");
     setErrorMsg("");
     setFieldErrors({});
+    setPickingNetwork(true);
     router.replace("/(app)/(tabs)/sensors");
   }
 
@@ -198,41 +291,300 @@ export default function AddAerationScreen() {
               autoCapitalize="sentences"
             />
 
-            <View className="mb-1.5 flex-row items-center justify-between">
+            <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-sm font-medium text-text dark:text-text-dark">
-                Red Wi-Fi de la granja
+                {canScanWifi && !manualWifiInput
+                  ? ssid.trim() && !pickingNetwork
+                    ? "Red Wi-Fi seleccionada"
+                    : "Redes Wi-Fi disponibles"
+                  : "Red Wi-Fi de la granja"}
               </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Escanear código QR de la red Wi-Fi"
-                activeOpacity={0.7}
-                onPress={() => setShowScanner(true)}
-                className="flex-row items-center gap-1"
-              >
-                <MaterialCommunityIcons
-                  name="qrcode-scan"
-                  size={14}
-                  color={theme.primary}
-                />
-                <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
-                  Escanear QR
-                </Text>
-              </TouchableOpacity>
+              <View className="flex-row items-center gap-3">
+                {canScanWifi && (!ssid.trim() || pickingNetwork) && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Actualizar redes Wi-Fi cercanas"
+                    activeOpacity={0.7}
+                    disabled={scanningWifi}
+                    onPress={() => void handleScanWifi(true)}
+                    className="flex-row items-center gap-1"
+                  >
+                    <MaterialCommunityIcons
+                      name="refresh"
+                      size={14}
+                      color={theme.primary}
+                    />
+                    <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                      Actualizar
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Escanear código QR de la red Wi-Fi"
+                  activeOpacity={0.7}
+                  onPress={() => setShowScanner(true)}
+                  className="flex-row items-center gap-1"
+                >
+                  <MaterialCommunityIcons
+                    name="qrcode-scan"
+                    size={14}
+                    color={theme.primary}
+                  />
+                  <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                    Escanear QR
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <TextField
-              containerClassName="mb-4"
-              placeholder="Nombre de la red Wi-Fi"
-              value={ssid}
-              error={fieldErrors.ssid}
-              onChangeText={(value) => {
-                setSsid(value);
-                clearFieldError("ssid");
-              }}
-              autoCapitalize="none"
-            />
+            {canScanWifi && !manualWifiInput && (
+              <View className="mb-4">
+                {ssid.trim() && !pickingNetwork ? (
+                  <View className="flex-row items-center justify-between rounded-xl border border-primary/40 bg-primary/8 px-3.5 py-3 dark:border-primary-dark/40 dark:bg-primary-dark/15">
+                    <View className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-2">
+                      <MaterialCommunityIcons
+                        name={
+                          selectedNetwork
+                            ? getSignalIcon(selectedNetwork.rssi)
+                            : "wifi"
+                        }
+                        size={19}
+                        color={theme.primary}
+                      />
+                      <View className="min-w-0 flex-1">
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-text dark:text-text-dark"
+                        >
+                          {ssid.trim()}
+                        </Text>
+                        <Text className="mt-0.5 text-[11px] text-textSecondary dark:text-textSecondary-dark">
+                          {selectedNetwork && !selectedNetwork.is24Ghz
+                            ? "Solo 5 GHz · el sensor requiere 2.4 GHz"
+                            : "Lista para ingresar contraseña"}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setPickingNetwork(true);
+                        if (wifiNetworks.length === 0) {
+                          void handleScanWifi(true);
+                        }
+                      }}
+                      hitSlop={8}
+                    >
+                      <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                        Cambiar
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : scanningWifi && wifiNetworks.length === 0 ? (
+                  <View className="flex-row items-center justify-center gap-2 rounded-xl border border-border bg-backgroundElement py-5 dark:border-border-dark dark:bg-backgroundElement-dark">
+                    <ActivityIndicator size="small" color={theme.primary} />
+                    <Text className="text-xs text-textSecondary dark:text-textSecondary-dark">
+                      Buscando redes Wi-Fi cercanas...
+                    </Text>
+                  </View>
+                ) : wifiNetworks.length > 0 ? (
+                  <View className="overflow-hidden rounded-xl border border-border bg-backgroundElement dark:border-border-dark dark:bg-backgroundElement-dark">
+                    {visibleNetworks.map((network, index) => {
+                      const isSelected = ssid.trim() === network.ssid;
+                      return (
+                        <TouchableOpacity
+                          key={network.ssid}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          activeOpacity={0.75}
+                          onPress={() => handleSelectWifi(network)}
+                          className={`flex-row items-center justify-between px-3.5 py-3 ${
+                            index > 0
+                              ? "border-t border-border/60 dark:border-border-dark/60"
+                              : ""
+                          } ${
+                            isSelected
+                              ? "bg-primary/10 dark:bg-primary-dark/15"
+                              : ""
+                          }`}
+                        >
+                          <View className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-2">
+                            <MaterialCommunityIcons
+                              name={getSignalIcon(network.rssi)}
+                              size={18}
+                              color={
+                                isSelected
+                                  ? theme.primary
+                                  : network.is24Ghz
+                                    ? theme.textSecondary
+                                    : theme.textTertiary
+                              }
+                            />
+                            <View className="min-w-0 flex-1">
+                              <Text
+                                numberOfLines={1}
+                                className={`text-sm ${
+                                  isSelected
+                                    ? "font-semibold text-primary dark:text-primary-dark"
+                                    : "font-medium text-text dark:text-text-dark"
+                                }`}
+                              >
+                                {network.ssid}
+                              </Text>
+                              {(network.isConnected || !network.is24Ghz) && (
+                                <Text
+                                  style={{
+                                    color: !network.is24Ghz
+                                      ? theme.warning
+                                      : theme.textTertiary,
+                                  }}
+                                  className="mt-0.5 text-[11px]"
+                                >
+                                  {!network.is24Ghz
+                                    ? "Solo 5 GHz · el sensor usa 2.4 GHz"
+                                    : "Red actual del celular"}
+                                </Text>
+                              )}
+                            </View>
+                          </View>
+
+                          <View className="flex-row items-center gap-2">
+                            {network.isSecured && (
+                              <MaterialCommunityIcons
+                                name="lock-outline"
+                                size={14}
+                                color={theme.textTertiary}
+                              />
+                            )}
+                            {isSelected && (
+                              <MaterialCommunityIcons
+                                name="check-circle"
+                                size={18}
+                                color={theme.primary}
+                              />
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+
+                    {wifiNetworks.length > 5 && (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        activeOpacity={0.7}
+                        onPress={() => setShowAllNetworks((prev) => !prev)}
+                        className="border-t border-border/60 py-2.5 dark:border-border-dark/60"
+                      >
+                        <Text className="text-center text-xs font-semibold text-primary dark:text-primary-dark">
+                          {showAllNetworks
+                            ? "Ver menos redes"
+                            : `Ver todas (${wifiNetworks.length})`}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : hasScannedWifi && !wifiScanError ? (
+                  <View className="items-center rounded-xl border border-border bg-backgroundElement px-4 py-4 dark:border-border-dark dark:bg-backgroundElement-dark">
+                    <Text className="text-center text-xs text-textSecondary dark:text-textSecondary-dark">
+                      No se encontraron redes Wi-Fi cercanas.
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => void handleScanWifi(true)}
+                      className="mt-2"
+                    >
+                      <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                        Buscar de nuevo
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
+                {wifiScanError && (
+                  <View className="mt-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5">
+                    <Text className="text-xs leading-4 text-text dark:text-text-dark">
+                      {wifiScanError}
+                    </Text>
+                    {(wifiScanErrorCode === "LOCATION_DISABLED" ||
+                      wifiScanErrorCode === "PERMISSION_DENIED") && (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => void Linking.openSettings()}
+                        className="mt-1.5 self-start"
+                      >
+                        <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                          Abrir ajustes del celular
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {selectedNetwork && !selectedNetwork.is24Ghz && (
+                  <Text className="mt-1.5 text-xs text-warning dark:text-warning-dark">
+                    Aviso: el sensor ESP32 solo se conecta a redes Wi-Fi de 2.4 GHz.
+                  </Text>
+                )}
+
+                {fieldErrors.ssid && (
+                  <Text className="mt-1 text-xs text-textError dark:text-textError-dark">
+                    {fieldErrors.ssid}
+                  </Text>
+                )}
+
+                {(!ssid.trim() || pickingNetwork) && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.7}
+                    onPress={() => setManualWifiInput(true)}
+                    className="mt-2 self-start"
+                  >
+                    <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+                      ¿No ves tu red? Escribir manualmente
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {(!canScanWifi || manualWifiInput) && (
+              <View className="mb-4">
+                <TextField
+                  placeholder="Nombre de la red Wi-Fi (2.4 GHz)"
+                  value={ssid}
+                  error={fieldErrors.ssid}
+                  onChangeText={(value) => {
+                    setSsid(value);
+                    clearFieldError("ssid");
+                  }}
+                  autoCapitalize="none"
+                />
+                {canScanWifi && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setManualWifiInput(false);
+                      if (!hasScannedWifi || wifiNetworks.length === 0) {
+                        void handleScanWifi(true);
+                      }
+                    }}
+                    className="mt-2 self-start"
+                  >
+                    <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                      Elegir de redes disponibles
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             <TextField
+              ref={passwordInputRef}
               label="Contraseña del Wi-Fi"
               containerClassName="mb-6"
               placeholder="Contraseña de la red"
