@@ -3,17 +3,15 @@ import Button from "@/core/components/ui/button";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useKeyboardHeight } from "@/core/hooks/use-keyboard-height";
-import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { validateEmail, validatePassword, validateUsername } from "@/core/utils/validations";
 import { useSession } from "@/features/auth/contexts/AuthContext";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 export default function RegisterScreen() {
-  const theme = useTheme();
   const toast = useToast();
   const keyboardHeight = useKeyboardHeight();
   const { signIn } = useSession();
@@ -83,8 +81,12 @@ export default function RegisterScreen() {
       >
         <View className="px-1">
         <View className="items-center">
-          <View className="mb-5 h-16 w-16 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-primary/30 dark:bg-primary-dark">
-            <MaterialCommunityIcons name="leaf" size={32} color={theme.primaryForeground} />
+          <View className="mb-5 h-16 w-16 overflow-hidden rounded-2xl shadow-lg shadow-primary/30">
+            <Image
+              source={require("@/assets/images/icon.png")}
+              style={{ width: 64, height: 64 }}
+              contentFit="cover"
+            />
           </View>
           <Text className="text-3xl font-bold tracking-tight text-text dark:text-text-dark">
             Crea tu cuenta
