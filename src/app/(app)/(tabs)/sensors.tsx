@@ -8,13 +8,15 @@ import { DEFAULT_THRESHOLD_PSI } from "@/features/aeration/constants/aeration.co
 import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
 import {
   deleteAerationDeviceService,
+  getAerationReadingsChartService,
   updateAerationConfigService,
 } from "@/features/aeration/services/aeration.service";
 import type {
+  AerationChartReading,
   UpdateAerationPayload,
 } from "@/features/aeration/types/aeration";
 import { useSession } from "@/features/auth/contexts/AuthContext";
-import { useFocusEffect } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -86,31 +88,50 @@ export default function SensorsScreen() {
     thresholds,
     devices,
     devicesLoading,
+    devicesLoaded,
     devicesError,
     refreshDevices,
     applyDeviceConfig,
   } = useSocket();
 
-  const [hasLoaded, setHasLoaded] = useState(false);
+  // Una sola consulta cacheada para las gráficas de hoy de todos los sopladores (evita N+1).
+  const chartQuery = useQuery({
+    queryKey: ["aeration", "readings-chart", "today"],
+    queryFn: () => getAerationReadingsChartService("today"),
+    enabled: !!token && devices.length > 0,
+    staleTime: 60_000,
+  });
 
-  const loadDevices = useCallback(() => {
-    return refreshDevices().finally(() => setHasLoaded(true));
-  }, [refreshDevices]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void loadDevices().catch(() => {
-        // The error is exposed through `devicesError` by the context.
-      });
-    }, [loadDevices]),
-  );
+  const chartReadingsByDevice = useMemo(() => {
+    const byConfigId = new Map<string, AerationChartReading[]>();
+    const byBlowerId = new Map<string, AerationChartReading[]>();
+    for (const reading of chartQuery.data ?? []) {
+      if (reading.blowerConfigId) {
+        const list = byConfigId.get(reading.blowerConfigId);
+        if (list) {
+          list.push(reading);
+        } else {
+          byConfigId.set(reading.blowerConfigId, [reading]);
+        }
+      }
+      if (reading.blowerId) {
+        const list = byBlowerId.get(reading.blowerId);
+        if (list) {
+          list.push(reading);
+        } else {
+          byBlowerId.set(reading.blowerId, [reading]);
+        }
+      }
+    }
+    return { byConfigId, byBlowerId };
+  }, [chartQuery.data]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await refreshDevices();
+      await Promise.all([refreshDevices(), chartQuery.refetch()]);
     } finally {
       setIsRefreshing(false);
     }
@@ -192,7 +213,7 @@ export default function SensorsScreen() {
     [token, refreshDevices, toast],
   );
 
-  const showSkeleton = !hasLoaded || (devicesLoading && blowers.length === 0);
+  const showSkeleton = !devicesLoaded || (devicesLoading && blowers.length === 0);
 
   return (
     <ScreenLayout
@@ -225,7 +246,6 @@ export default function SensorsScreen() {
           <BlowerCard
             key={b.blowerId || i}
             blowerId={b.blowerId}
-            blowerConfigId={b.blowerConfigId}
             name={b.name}
             psi={b.psi}
             isOnline={b.isOnline}
@@ -237,6 +257,11 @@ export default function SensorsScreen() {
             uptimeMs={b.uptimeMs}
             saveIntervalSeconds={b.saveIntervalSeconds}
             lastSaveAt={b.lastSaveAt}
+            chartReadings={
+              chartReadingsByDevice.byConfigId.get(b.blowerConfigId) ??
+              chartReadingsByDevice.byBlowerId.get(b.blowerId)
+            }
+            chartError={chartQuery.isError}
             isFirst={i === 0}
             onSetThreshold={handleSetThreshold}
             onSaveConfig={handleSaveConfig}

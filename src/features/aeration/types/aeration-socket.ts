@@ -9,7 +9,7 @@ export enum WsEventType {
 export interface PressureReading {
   psi: number;
   blowerId: string;
-  tenantId: string;
+  tenantId?: string;
   blowerConfigId?: string;
   deviceTs?: number;
   deviceTime?: string;

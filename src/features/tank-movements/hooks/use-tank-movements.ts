@@ -1,6 +1,8 @@
 import { getErrorMessage } from "@/core/utils/errors";
 import { useSession } from "@/features/auth/contexts/AuthContext";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { batchKeys } from "@/features/batches/hooks/use-batches";
+import { tankKeys } from "@/features/tanks/hooks/use-tanks";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import {
   createTankMovementOutflowsService,
@@ -52,15 +54,33 @@ export function useTankMovements(
 }
 
 export function useCreateTankMovementTransfer() {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: (data: CreateTankMovementTransferPayload) =>
       createTankMovementTransferService(data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: tankMovementKeys.all }),
+        queryClient.invalidateQueries({ queryKey: batchKeys.all }),
+        queryClient.invalidateQueries({ queryKey: tankKeys.list() }),
+      ]);
+    },
   });
 }
 
 export function useCreateTankMovementOutflows() {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: (data: CreateTankMovementOutflowPayload) =>
       createTankMovementOutflowsService(data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: tankMovementKeys.all }),
+        queryClient.invalidateQueries({ queryKey: batchKeys.all }),
+        queryClient.invalidateQueries({ queryKey: tankKeys.list() }),
+      ]);
+    },
   });
 }

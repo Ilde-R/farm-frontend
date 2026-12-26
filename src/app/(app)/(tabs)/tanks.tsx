@@ -5,8 +5,6 @@ import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
-import { useBatches } from "@/features/batches/hooks/use-batches";
-import { getActiveBatchByTankId } from "@/features/batches/utils/batch.utils";
 import TankCard, { getTankCardSize } from "@/features/tanks/components/tank-card";
 import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import { TankStatus, type Tank } from "@/features/tanks/types/tank";
@@ -17,7 +15,7 @@ import {
 } from "@/features/tanks/utils/tank-list";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -80,7 +78,6 @@ export default function TanksScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const toast = useToast();
-  const showToast = toast.show;
   const { width } = useWindowDimensions();
   const tankCardSize = getTankCardSize(width);
   const router = useRouter();
@@ -92,26 +89,6 @@ export default function TanksScreen() {
     fetchTanks,
     isLoaded: hasLoaded,
   } = useTanks();
-  const {
-    batches,
-    fetchBatches,
-    error: batchesError,
-    isLoaded: hasBatchesLoaded,
-  } = useBatches();
-
-  useEffect(() => {
-    if (batchesError) {
-      showToast({
-        message: batchesError,
-        type: "error",
-      });
-    }
-  }, [batchesError, showToast]);
-
-  const activeBatchByTankId = useMemo(
-    () => getActiveBatchByTankId(batches),
-    [batches],
-  );
 
   const [tankFilter, setTankFilter] = useState<TankFilter>("todos");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -120,10 +97,9 @@ export default function TanksScreen() {
   const [showSortModal, setShowSortModal] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const showSkeletons =
-    !(hasLoaded && hasBatchesLoaded) || (isLoading && tanks.length === 0);
+  const showSkeletons = !hasLoaded || (isLoading && tanks.length === 0);
 
-  const kpis = computeTankKpis(tanks, activeBatchByTankId);
+  const kpis = computeTankKpis(tanks);
   const activeRatio = kpis.total > 0 ? Math.round((kpis.active / kpis.total) * 100) : 0;
   const emptyRatio = kpis.total > 0 ? Math.round((kpis.empty / kpis.total) * 100) : 0;
 
@@ -135,7 +111,7 @@ export default function TanksScreen() {
     tankFilter === "todos"
       ? searchFiltered
       : searchFiltered.filter((tank) => tank.tankStatus === tankFilter);
-  const sortedTanks = sortTanks(statusFiltered, sortBy, activeBatchByTankId);
+  const sortedTanks = sortTanks(statusFiltered, sortBy);
 
   const noSearchResults =
     !showSkeletons &&
@@ -153,7 +129,7 @@ export default function TanksScreen() {
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await Promise.all([fetchTanks(), fetchBatches()]);
+      await fetchTanks();
     } catch (error) {
       toast.show({
         message: getErrorMessage(error, "No se pudieron actualizar los datos."),
@@ -238,7 +214,7 @@ export default function TanksScreen() {
     return (
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {list.map((tank) => {
-          const batch = activeBatchByTankId.get(tank.id);
+          const batch = tank.activeBatch;
           return (
             <Animated.View key={tank.id} entering={FadeIn.duration(160)}>
               <TankCard

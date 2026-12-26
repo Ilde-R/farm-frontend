@@ -4,10 +4,9 @@ import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
-import { logger } from "@/core/utils/logger";
 import {
-  useBatches,
   useCreateBatch,
+  useTankBatches,
 } from "@/features/batches/hooks/use-batches";
 import {
   getActiveBatchByTankId,
@@ -127,7 +126,7 @@ export default function EditTankScreen() {
   const { tanks, fetchTanks, isLoading: isTanksLoading } = useTanks();
   const { mutateAsync: updateTank } = useUpdateTank();
   const { mutateAsync: deleteTank } = useDeleteTank();
-  const { batches, fetchBatches, error: batchesError } = useBatches();
+  const { batches, fetchBatches, error: batchesError } = useTankBatches(id);
   const { mutateAsync: createBatch } = useCreateBatch();
   const {
     tankMovements,
@@ -155,13 +154,13 @@ export default function EditTankScreen() {
   }, [movementsError, showToast]);
 
   const tankBatches = getTankBatches(batches, currentTank?.id ?? id);
-  const activeTankBatch = useMemo(
-    () =>
-      currentTank
-        ? getActiveBatchByTankId(batches).get(currentTank.id)
-        : undefined,
-    [batches, currentTank],
-  );
+  const activeTankBatch = useMemo(() => {
+    if (!currentTank) return undefined;
+    if (currentTank.activeBatch !== undefined) {
+      return currentTank.activeBatch ?? undefined;
+    }
+    return getActiveBatchByTankId(batches).get(currentTank.id);
+  }, [batches, currentTank]);
   const tankBatch = activeTankBatch ?? tankBatches[0];
   const stockingDate = tankBatch
     ? new Date(tankBatch.stockingDate).toLocaleDateString("es-MX", {
@@ -212,10 +211,11 @@ export default function EditTankScreen() {
   const [showBatchPicker, setShowBatchPicker] = useState(false);
 
   const defaultBatch = useMemo(() => getDefaultTankBatch(batches, id), [batches, id]);
+  const defaultBatchId = activeTankBatch?.id ?? defaultBatch?.id ?? null;
   const selectedBatchId =
     chosenBatch && chosenBatch.tankId === id
       ? chosenBatch.batchId
-      : defaultBatch?.id ?? null;
+      : defaultBatchId;
 
   const statusConfig = TANK_STATUS_CONFIG[status] || { form: "daily", label: "Activo" };
 
@@ -255,7 +255,7 @@ export default function EditTankScreen() {
   const isCustomBatchFilter =
     chosenBatch !== null &&
     chosenBatch.tankId === id &&
-    chosenBatch.batchId !== (defaultBatch?.id ?? null);
+    chosenBatch.batchId !== defaultBatchId;
   const hasActiveFilter = selectedDate !== null || isCustomBatchFilter;
 
   function handleBatchSelect(batchId: string | null) {
@@ -1090,7 +1090,6 @@ export default function EditTankScreen() {
                             initialQuantity: movementData.initialQuantity,
                             stockingDate: movementData.stockingDate,
                           });
-                          await fetchTanks();
                           setShowMovementSheet(false);
                           toast.show({
                             message: "La siembra se inició correctamente.",
@@ -1137,32 +1136,10 @@ export default function EditTankScreen() {
                         }
 
                         setShowMovementSheet(false);
-                        let refreshFailed = false;
-                        try {
-                          await Promise.all([
-                            fetchBatches(),
-                            fetchTanks(),
-                            fetchTankMovements(),
-                          ]);
-                        } catch (refreshError) {
-                          refreshFailed = true;
-                          logger.error(
-                            "Error al actualizar datos después del movimiento:",
-                            refreshError,
-                          );
-                        }
-                        if (refreshFailed) {
-                          toast.show({
-                            message:
-                              "El movimiento se guardó, pero no se pudieron actualizar los datos de la pantalla.",
-                            type: "info",
-                          });
-                        } else {
-                          toast.show({
-                            message: "El movimiento se registró correctamente.",
-                            type: "success",
-                          });
-                        }
+                        toast.show({
+                          message: "El movimiento se registró correctamente.",
+                          type: "success",
+                        });
                       } catch (error) {
                         toast.show({
                           message: getErrorMessage(

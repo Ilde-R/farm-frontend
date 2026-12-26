@@ -11,14 +11,25 @@ export async function createBatchService(data: CreateBatchPayload): Promise<Batc
     }
 }
 
-export async function getBatchesService(page = 1, limit = 10): Promise<GetBatchResponse> {
+export interface GetBatchesParams {
+    page?: number;
+    limit?: number;
+    tankId?: string;
+}
+
+export async function getBatchesService(params: GetBatchesParams = {}): Promise<GetBatchResponse> {
+    const { page = 1, limit = 100, tankId } = params;
     try {
         const response = await api.get('/batches', {
-            params: { page, limit },
+            params: {
+                page,
+                limit,
+                ...(tankId ? { tankId } : {}),
+            },
         });
-        return response.data
+        return response.data;
     } catch (error) {
-        handleApiError(error, 'Error al obtener lotes')
+        handleApiError(error, 'Error al obtener lotes');
     }
 }
 

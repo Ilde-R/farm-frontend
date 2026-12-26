@@ -6,7 +6,7 @@ import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { getErrorMessage } from "@/core/utils/errors";
 import { formatQuantity } from "@/core/utils/format";
-import { useBatches } from "@/features/batches/hooks/use-batches";
+import { useTankBatches } from "@/features/batches/hooks/use-batches";
 import {
   getActiveBatchByTankId,
   getDefaultTankBatch,
@@ -28,8 +28,8 @@ import TankFlowOverlay, {
 import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import { TankStatus, type Tank, type TankPosition } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -79,7 +79,7 @@ export default function MapDetailScreen() {
     fetchBatches,
     error: batchesError,
     isLoaded: batchesLoaded,
-  } = useBatches();
+  } = useTankBatches(id);
   const {
     tankMovements: storedTankMovements,
     fetchTankMovements,
@@ -113,20 +113,19 @@ export default function MapDetailScreen() {
   } | null>(null);
   const [showBatchPicker, setShowBatchPicker] = useState(false);
 
+  const tankBatches = useMemo(() => getTankBatches(batches, id), [batches, id]);
+  const activeTankBatch = useMemo(() => {
+    if (!currentTank) return undefined;
+    if (currentTank.activeBatch !== undefined) {
+      return currentTank.activeBatch ?? undefined;
+    }
+    return getActiveBatchByTankId(batches).get(currentTank.id);
+  }, [batches, currentTank]);
   const defaultBatch = useMemo(() => getDefaultTankBatch(batches, id), [batches, id]);
   const selectedBatchId =
     chosenBatch && chosenBatch.tankId === id
       ? chosenBatch.batchId
-      : defaultBatch?.id ?? null;
-
-  const tankBatches = useMemo(() => getTankBatches(batches, id), [batches, id]);
-  const activeTankBatch = useMemo(
-    () =>
-      currentTank
-        ? getActiveBatchByTankId(batches).get(currentTank.id)
-        : undefined,
-    [batches, currentTank],
-  );
+      : activeTankBatch?.id ?? defaultBatch?.id ?? null;
   const selectedBatch = selectedBatchId
     ? tankBatches.find((batch) => batch.id === selectedBatchId) ?? null
     : null;
@@ -180,21 +179,6 @@ export default function MapDetailScreen() {
   const loadData = useCallback(() => {
     return Promise.all([fetchTanks(), fetchBatches(), fetchTankMovements()]);
   }, [fetchTanks, fetchBatches, fetchTankMovements]);
-
-  const hasFocusedRef = useRef(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!hasFocusedRef.current) {
-        hasFocusedRef.current = true;
-        return;
-      }
-
-      void loadData().catch(() => {
-        // Errors are exposed through the query errors and rendered inline.
-      });
-    }, [loadData]),
-  );
 
   function handleRetry() {
     void loadData().catch((error) => {
@@ -304,11 +288,6 @@ export default function MapDetailScreen() {
       quantityByTank.set(group.tankNumber, group.quantity);
     }
   }
-
-  const activeBatchByTankId = useMemo(
-    () => getActiveBatchByTankId(batches),
-    [batches],
-  );
 
   const hasAnyMovement =
     incomingGroups.length > 0 ||
@@ -603,9 +582,7 @@ export default function MapDetailScreen() {
                       shape="circle"
                       tankNumber={tank.tankNumber}
                       tankStatus={tank.tankStatus ?? TankStatus.EMPTY}
-                      currentQuantity={
-                        activeBatchByTankId.get(tank.id)?.currentQuantity
-                      }
+                      currentQuantity={tank.activeBatch?.currentQuantity}
                       onPress={
                         hasConnectionDetail
                           ? () => handleTankPress(tank)

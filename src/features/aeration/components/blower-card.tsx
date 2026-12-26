@@ -1,17 +1,14 @@
 import { useTheme } from "@/core/theme/use-theme";
-import { logger } from "@/core/utils/logger";
 import SaveIntervalPicker from "@/features/aeration/components/save-interval-picker";
 import { SENSOR_MAX_PSI } from "@/features/aeration/constants/aeration.constants";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { memo, useEffect, useState } from "react";
 import { Alert, Animated, Text, TouchableOpacity, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { getAerationReadingsChartService } from "../services/aeration.service";
 import type { AerationChartReading, UpdateAerationPayload } from "../types/aeration";
 
 interface BlowerCardProps {
   blowerId: string;
-  blowerConfigId: string;
   name: string;
   psi: number | null;
   isOnline?: boolean;
@@ -23,6 +20,8 @@ interface BlowerCardProps {
   uptimeMs?: number | null;
   saveIntervalSeconds?: number;
   lastSaveAt?: string | null;
+  chartReadings?: AerationChartReading[];
+  chartError?: boolean;
   isFirst?: boolean;
   onSetThreshold: (blowerId: string, threshold: number) => void;
   onDelete?: (blowerId: string) => void;
@@ -148,7 +147,6 @@ function PulsingDot({ color, active }: { color: string; active: boolean }) {
 
 export default memo(function BlowerCard({
   blowerId,
-  blowerConfigId,
   name,
   psi,
   isOnline = false,
@@ -160,6 +158,8 @@ export default memo(function BlowerCard({
   uptimeMs,
   saveIntervalSeconds,
   lastSaveAt,
+  chartReadings = [],
+  chartError = false,
   isFirst = false,
   onSetThreshold,
   onSaveConfig,
@@ -167,31 +167,6 @@ export default memo(function BlowerCard({
 }: BlowerCardProps) {
   const theme = useTheme();
   const [selectingSave, setSelectingSave] = useState(false);
-  const [chartReadings, setChartReadings] = useState<AerationChartReading[]>([]);
-  const [chartError, setChartError] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadChartReadings() {
-      setChartError(false);
-      try {
-        const readings = await getAerationReadingsChartService("today", blowerConfigId);
-        if (active) setChartReadings(readings);
-      } catch (error) {
-        logger.error(`[Aeration] No se pudo cargar el historial de ${blowerId}:`, error);
-        if (active) {
-          setChartReadings([]);
-          setChartError(true);
-        }
-      }
-    }
-
-    void loadChartReadings();
-    return () => {
-      active = false;
-    };
-  }, [blowerConfigId, blowerId]);
 
   const hasReading = psi !== null;
   const isAlert = hasReading && (isAlertProp ?? psi <= threshold);

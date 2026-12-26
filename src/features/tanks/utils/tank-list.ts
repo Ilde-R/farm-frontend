@@ -1,4 +1,3 @@
-import type { Batch } from "@/features/batches/types/batch";
 import { TankStatus, type Tank } from "../types/tank";
 
 export type TankSortOption = "numero" | "poblacion" | "siembra";
@@ -31,7 +30,6 @@ export function getDaysInCulture(stockingDate?: string | null): number | null {
 export function sortTanks(
   tanks: Tank[],
   sortBy: TankSortOption,
-  activeBatchByTankId: Map<string, Batch>,
 ): Tank[] {
   const sorted = [...tanks];
 
@@ -39,14 +37,14 @@ export function sortTanks(
     case "poblacion":
       sorted.sort(
         (a, b) =>
-          (activeBatchByTankId.get(b.id)?.currentQuantity ?? 0) -
-          (activeBatchByTankId.get(a.id)?.currentQuantity ?? 0),
+          (b.activeBatch?.currentQuantity ?? 0) -
+          (a.activeBatch?.currentQuantity ?? 0),
       );
       break;
     case "siembra":
       sorted.sort((a, b) => {
-        const dateA = activeBatchByTankId.get(a.id)?.stockingDate;
-        const dateB = activeBatchByTankId.get(b.id)?.stockingDate;
+        const dateA = a.activeBatch?.stockingDate;
+        const dateB = b.activeBatch?.stockingDate;
         return new Date(dateB ?? 0).getTime() - new Date(dateA ?? 0).getTime();
       });
       break;
@@ -78,10 +76,7 @@ export function groupTanksByStatus(tanks: Tank[]): TankSection[] {
   })).filter((section) => section.tanks.length > 0);
 }
 
-export function computeTankKpis(
-  tanks: Tank[],
-  activeBatchByTankId: Map<string, Batch>,
-): TankKpis {
+export function computeTankKpis(tanks: Tank[]): TankKpis {
   let organisms = 0;
   let active = 0;
   let empty = 0;
@@ -89,7 +84,7 @@ export function computeTankKpis(
   let lowSurvival = 0;
 
   for (const tank of tanks) {
-    const batch = activeBatchByTankId.get(tank.id);
+    const batch = tank.activeBatch ?? null;
     organisms += batch?.currentQuantity ?? 0;
 
     if (tank.tankStatus === TankStatus.ACTIVE) {

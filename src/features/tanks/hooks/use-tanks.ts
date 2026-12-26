@@ -51,8 +51,12 @@ export function useCreateTank() {
   return useMutation({
     mutationFn: (data: CreateTankPayload) => createTankService(data),
     onSuccess: (newTank) => {
+      const normalizedTank: Tank = {
+        ...newTank,
+        activeBatch: newTank.activeBatch ?? null,
+      };
       queryClient.setQueryData<Tank[]>(tankKeys.list(), (previous) =>
-        previous ? [...previous, newTank] : [newTank],
+        previous ? [...previous, normalizedTank] : [normalizedTank],
       );
     },
   });
@@ -72,7 +76,16 @@ export function useUpdateTank() {
     onSuccess: (updatedTank) => {
       queryClient.setQueryData<Tank[]>(tankKeys.list(), (previous) =>
         previous?.map((tank) =>
-          tank.id === updatedTank.id ? updatedTank : tank,
+          tank.id === updatedTank.id
+            ? {
+                ...tank,
+                ...updatedTank,
+                activeBatch:
+                  updatedTank.activeBatch !== undefined
+                    ? updatedTank.activeBatch
+                    : tank.activeBatch,
+              }
+            : tank,
         ),
       );
     },

@@ -4,11 +4,20 @@ export enum TankStatus {
   MAINTENANCE = 'maintenance',
 }
 
+export interface TankActiveBatch {
+  id: string;
+  stockingDate: string;
+  initialQuantity: number;
+  currentQuantity: number;
+  batchesStatus: 'isActive' | string;
+}
+
 export interface Tank {
   id: string;
-  tenantId: string;
+  tenantId?: string;
   tankNumber: number;
   tankStatus: TankStatus;
+  activeBatch?: TankActiveBatch | null;
   createdAt: string;
   updatedAt: string;
 }

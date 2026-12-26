@@ -12,6 +12,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type PropsWithChildren,
 } from "react";
@@ -30,6 +31,7 @@ interface SocketContextType {
   thresholds: Map<string, number>;
   devices: Aeration[];
   devicesLoading: boolean;
+  devicesLoaded: boolean;
   devicesError: string | null;
   refreshDevices: () => Promise<void>;
   applyDeviceConfig: (
@@ -58,7 +60,9 @@ export function SocketProvider({ children }: PropsWithChildren) {
   const [thresholds, setThresholds] = useState(() => new Map<string, number>());
   const [devices, setDevices] = useState<Aeration[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(Boolean(token));
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [devicesError, setDevicesError] = useState<string | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
 
   if (prevToken !== token) {
     setPrevToken(token);
@@ -69,6 +73,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
       setDevices([]);
       setDevicesError(null);
       setDevicesLoading(false);
+      setDevicesLoaded(false);
     } else if (devices.length === 0) {
       setDevicesLoading(true);
     }
@@ -76,32 +81,45 @@ export function SocketProvider({ children }: PropsWithChildren) {
 
   const refreshDevices = useCallback(async () => {
     if (!token) return;
-    try {
-      const data = await getAerationDevicesService();
-      const deviceList = Array.isArray(data) ? data : [];
-      setDevicesError(null);
-      setDevices(deviceList);
-      setThresholds(() => {
-        const next = new Map<string, number>();
-        for (const device of deviceList) {
-          const config = device.blowerConfig;
-          if (
-            config?.blowerId &&
-            typeof config.currentThreshold === "number" &&
-            Number.isFinite(config.currentThreshold)
-          ) {
-            next.set(config.blowerId, config.currentThreshold);
-          }
-        }
-        return next;
-      });
-    } catch (err) {
-      setDevicesError(
-        err instanceof Error ? err.message : "No se pudieron cargar los dispositivos.",
-      );
-    } finally {
-      setDevicesLoading(false);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
+
+    const request = (async () => {
+      try {
+        const data = await getAerationDevicesService();
+        const deviceList = Array.isArray(data) ? data : [];
+        setDevicesError(null);
+        setDevices(deviceList);
+        setThresholds(() => {
+          const next = new Map<string, number>();
+          for (const device of deviceList) {
+            const config = device.blowerConfig;
+            if (
+              config?.blowerId &&
+              typeof config.currentThreshold === "number" &&
+              Number.isFinite(config.currentThreshold)
+            ) {
+              next.set(config.blowerId, config.currentThreshold);
+            }
+          }
+          return next;
+        });
+      } catch (err) {
+        setDevicesError(
+          err instanceof Error
+            ? err.message
+            : "No se pudieron cargar los dispositivos.",
+        );
+      } finally {
+        setDevicesLoading(false);
+        setDevicesLoaded(true);
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = request;
+    return request;
   }, [token]);
 
   const applyDeviceConfig = useCallback(
@@ -240,6 +258,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
         thresholds,
         devices,
         devicesLoading,
+        devicesLoaded,
         devicesError,
         refreshDevices,
         applyDeviceConfig,

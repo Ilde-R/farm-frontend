@@ -6,7 +6,8 @@ export const queryClient = new QueryClient({
       retry: false,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
-      staleTime: 0,
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
     },
     mutations: {
       retry: false,

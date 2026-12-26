@@ -1,15 +1,23 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import QrScanner from "@/core/components/qr-scanner";
 import Button from "@/core/components/ui/button";
-import Card from "@/core/components/ui/card";
 import TextField from "@/core/components/ui/text-field";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
-import { configureEsp32Service, createAerationDeviceService } from "@/features/aeration/services/aeration.service";
+import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
+import {
+  configureEsp32Service,
+  createAerationDeviceService,
+} from "@/features/aeration/services/aeration.service";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
 type FlowStep =
   | "form"
@@ -19,12 +27,41 @@ type FlowStep =
   | "done"
   | "error";
 
+function generateBlowerId(name: string, existingIds: Set<string>): string {
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  const slug = base || "soplador";
+  if (!existingIds.has(slug)) return slug;
+
+  let suffix = 2;
+  while (existingIds.has(`${slug}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${slug}-${suffix}`;
+}
+
 export default function AddAerationScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const { devices, refreshDevices } = useSocket();
+
+  const existingBlowerIds = useMemo(
+    () =>
+      new Set(
+        devices
+          .map((d) => d.blowerConfig?.blowerId?.toLowerCase())
+          .filter((id): id is string => Boolean(id)),
+      ),
+    [devices],
+  );
 
   const [step, setStep] = useState<FlowStep>("form");
-  const [blowerId, setBlowerId] = useState("");
   const [blowerName, setBlowerName] = useState("");
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +69,9 @@ export default function AddAerationScreen() {
   const [errorMsg, setErrorMsg] = useState("");
   const [showScanner, setShowScanner] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [retryFrom, setRetryFrom] = useState<"provisioning" | "sending">("provisioning");
+  const [retryFrom, setRetryFrom] = useState<"provisioning" | "sending">(
+    "provisioning",
+  );
 
   function clearFieldError(field: string) {
     setFieldErrors((previous) => {
@@ -43,28 +82,39 @@ export default function AddAerationScreen() {
   }
 
   async function handleProvision() {
+    const trimmedName = blowerName.trim();
     const nextErrors: Record<string, string> = {};
-    if (!blowerId.trim()) nextErrors.blowerId = "Este campo es obligatorio";
-    if (!blowerName.trim()) nextErrors.blowerName = "Este campo es obligatorio";
-    if (!ssid.trim()) nextErrors.ssid = "Este campo es obligatorio";
-    if (!password.trim()) nextErrors.password = "Este campo es obligatorio";
+
+    if (!trimmedName) {
+      nextErrors.blowerName = "Escribe un nombre para identificar el soplador";
+    }
+    if (!ssid.trim()) {
+      nextErrors.ssid = "Escribe el nombre de la red Wi-Fi";
+    }
+    if (!password.trim()) {
+      nextErrors.password = "Escribe la contraseña del Wi-Fi";
+    }
 
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
 
+    const generatedId = generateBlowerId(trimmedName, existingBlowerIds);
+
     setStep("provisioning");
     try {
       const response = await createAerationDeviceService({
-        blowerId: blowerId.trim(),
-        blowerName: blowerName.trim(),
+        blowerId: generatedId,
+        blowerName: trimmedName,
       });
       setDeviceKey(response.deviceKey);
       setStep("instructions");
     } catch (e) {
       setRetryFrom("provisioning");
-      setErrorMsg(getErrorMessage(e, "No se pudo crear el dispositivo. Intenta de nuevo."));
+      setErrorMsg(
+        getErrorMessage(e, "No se pudo registrar el soplador. Intenta de nuevo."),
+      );
       setStep("error");
     }
   }
@@ -77,10 +127,16 @@ export default function AddAerationScreen() {
         pass: password.trim(),
         deviceKey,
       });
+      void refreshDevices();
       setStep("done");
     } catch (e) {
       setRetryFrom("sending");
-      setErrorMsg(getErrorMessage(e, "No se pudo enviar la configuración. Intenta de nuevo."));
+      setErrorMsg(
+        getErrorMessage(
+          e,
+          "No se pudo conectar con el sensor. Verifica que tu celular esté conectado a la red «Blower_Setup» e intenta de nuevo.",
+        ),
+      );
       setStep("error");
     }
   }
@@ -92,9 +148,8 @@ export default function AddAerationScreen() {
     if (scannedPassword.trim()) clearFieldError("password");
   }
 
-  function handleReset() {
+  function handleFinish() {
     setStep("form");
-    setBlowerId("");
     setBlowerName("");
     setSsid("");
     setPassword("");
@@ -116,51 +171,49 @@ export default function AddAerationScreen() {
     switch (step) {
       case "form":
         return (
-          <View className="flex-1 pt-1">
+          <View className="pt-1">
+            <Text className="mb-5 text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+              Paso 1 de 2 · Nombra tu soplador e ingresa el Wi-Fi de la granja
+            </Text>
 
             <TextField
-              label="ID del blower"
-              containerClassName="mb-3"
-              placeholder="Ej: blwr_abc123"
-              value={blowerId}
-              error={fieldErrors.blowerId}
-              onChangeText={(value) => {
-                setBlowerId(value);
-                clearFieldError("blowerId");
-              }}
-              autoCapitalize="none"
-            />
-
-            <TextField
-              label="Nombre del blower"
-              containerClassName="mb-3"
-              placeholder="Ej: Ventilador 1"
+              label="Nombre del soplador"
+              containerClassName="mb-5"
+              placeholder="Ej: Soplador principal"
               value={blowerName}
               error={fieldErrors.blowerName}
               onChangeText={(value) => {
                 setBlowerName(value);
                 clearFieldError("blowerName");
               }}
-              autoCapitalize="words"
+              autoCapitalize="sentences"
             />
 
-            <View className="mb-1 flex-row items-center justify-between">
-              <Text className="font-semibold text-text dark:text-text-dark">
-                Red WiFi
+            <View className="mb-1.5 flex-row items-center justify-between">
+              <Text className="text-sm font-medium text-text dark:text-text-dark">
+                Red Wi-Fi de la granja
               </Text>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel="Escanear código QR de la red WiFi"
+                accessibilityLabel="Escanear código QR de la red Wi-Fi"
+                activeOpacity={0.7}
                 onPress={() => setShowScanner(true)}
+                className="flex-row items-center gap-1"
               >
-                <Text className="font-semibold text-textSecondary dark:text-textSecondary-dark">
+                <MaterialCommunityIcons
+                  name="qrcode-scan"
+                  size={14}
+                  color={theme.primary}
+                />
+                <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
                   Escanear QR
                 </Text>
               </TouchableOpacity>
             </View>
+
             <TextField
-              containerClassName="mb-3"
-              placeholder="Nombre de tu red WiFi"
+              containerClassName="mb-4"
+              placeholder="Nombre de la red Wi-Fi"
               value={ssid}
               error={fieldErrors.ssid}
               onChangeText={(value) => {
@@ -171,9 +224,9 @@ export default function AddAerationScreen() {
             />
 
             <TextField
-              label="Contraseña WiFi"
-              containerClassName="mb-4"
-              placeholder="Contraseña de tu red"
+              label="Contraseña del Wi-Fi"
+              containerClassName="mb-6"
+              placeholder="Contraseña de la red"
               value={password}
               error={fieldErrors.password}
               onChangeText={(value) => {
@@ -184,102 +237,153 @@ export default function AddAerationScreen() {
               autoCapitalize="none"
             />
 
-            <Button title="Configurar" onPress={handleProvision} />
+            <Button title="Continuar" onPress={handleProvision} />
           </View>
         );
 
       case "provisioning":
         return (
-          <View className="flex-1 items-center justify-center px-2">
-            <ActivityIndicator size="small" color={theme.text} />
+          <View className="items-center justify-center px-4 py-16">
+            <ActivityIndicator size="small" color={theme.primary} />
             <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
-              Conectando con el servidor...
+              Registrando soplador...
             </Text>
           </View>
         );
 
       case "instructions":
         return (
-          <View className="flex-1 items-center pt-2">
-            <MaterialCommunityIcons name="wifi" size={48} color={theme.text} />
-            <Text className="mt-4 text-center text-base font-bold text-text dark:text-text-dark">
-              Conéctate a la red del dispositivo
+          <View className="pt-1">
+            <Text className="mb-5 text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+              Paso 2 de 2 · Conecta tu celular al sensor para pasarle el Wi-Fi
             </Text>
-            <Text className="mt-2 text-center text-sm leading-5 text-textSecondary dark:text-textSecondary-dark">
-              Ve a la configuración de WiFi de tu celular y conéctate a:
-            </Text>
-            <Card className="mt-3 items-center rounded-xl px-4 py-3">
-              <Text className="text-base font-bold text-text dark:text-text-dark">Blower_Setup</Text>
-              <Text className="mt-1 text-sm text-textSecondary dark:text-textSecondary-dark">
-                Contraseña: 12345678
-              </Text>
-            </Card>
-            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
-              Una vez conectado, regresa a esta pantalla y toca «Enviar
-              configuración».
-            </Text>
+
+            <View className="border-t border-border/60 dark:border-border-dark/60">
+              <View className="flex-row items-start gap-3 border-b border-border/60 py-4 dark:border-border-dark/60">
+                <View className="h-6 w-6 items-center justify-center rounded-full bg-primary/15 dark:bg-primary-dark/20">
+                  <Text className="text-xs font-bold text-primary dark:text-primary-dark">
+                    1
+                  </Text>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                    Abre el Wi-Fi de tu celular
+                  </Text>
+                  <Text className="mt-1 text-xs leading-5 text-textSecondary dark:text-textSecondary-dark">
+                    Conéctate a la red temporal del sensor:
+                  </Text>
+                  <View className="mt-2.5 flex-row gap-6">
+                    <View>
+                      <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+                        Red
+                      </Text>
+                      <Text className="mt-0.5 text-sm font-bold text-text dark:text-text-dark">
+                        Blower_Setup
+                      </Text>
+                    </View>
+                    <View>
+                      <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+                        Contraseña
+                      </Text>
+                      <Text className="mt-0.5 text-sm font-bold tabular-nums text-text dark:text-text-dark">
+                        12345678
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              <View className="flex-row items-start gap-3 py-4">
+                <View className="h-6 w-6 items-center justify-center rounded-full bg-primary/15 dark:bg-primary-dark/20">
+                  <Text className="text-xs font-bold text-primary dark:text-primary-dark">
+                    2
+                  </Text>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-text dark:text-text-dark">
+                    Regresa aquí y presiona el botón
+                  </Text>
+                  <Text className="mt-1 text-xs leading-5 text-textSecondary dark:text-textSecondary-dark">
+                    Si tu teléfono pregunta si deseas mantener la conexión sin
+                    internet, elige «Mantener».
+                  </Text>
+                </View>
+              </View>
+            </View>
+
             <Button
-              title="Enviar configuración"
+              title="Conectar sensor"
               onPress={handleSendConfig}
-              className="mt-5"
+              className="mt-4"
             />
           </View>
         );
 
       case "sending":
         return (
-          <View className="flex-1 items-center justify-center px-2">
-            <ActivityIndicator size="small" color={theme.text} />
+          <View className="items-center justify-center px-4 py-16">
+            <ActivityIndicator size="small" color={theme.primary} />
             <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
-              Configurando el dispositivo...
+              Enviando Wi-Fi al sensor...
             </Text>
           </View>
         );
 
       case "done":
         return (
-          <View className="flex-1 items-center pt-2">
+          <View className="items-center px-2 pt-10">
             <MaterialCommunityIcons
               name="check-circle"
-              size={48}
+              size={52}
               color={theme.success}
             />
-            <Text className="mt-4 text-center text-base font-bold text-text dark:text-text-dark">
-              ¡Dispositivo configurado!
+            <Text className="mt-4 text-center text-lg font-bold text-text dark:text-text-dark">
+              ¡Soplador listo!
             </Text>
             <Text className="mt-2 text-center text-sm leading-5 text-textSecondary dark:text-textSecondary-dark">
-              Reconéctate a tu red WiFi normal. El blower se conectará automáticamente al backend.
+              Vuelve a conectar tu celular a tu Wi-Fi normal. En unos segundos
+              empezarás a ver la presión de «{blowerName.trim()}» en vivo.
             </Text>
             <Button
-              title="Finalizar"
-              variant="secondary"
-              onPress={handleReset}
-              className="mt-6"
+              title="Ver sensores"
+              onPress={handleFinish}
+              className="mt-8 w-full"
             />
           </View>
         );
 
       case "error":
         return (
-          <View className="flex-1 items-center pt-2">
+          <View className="items-center px-2 pt-10">
             <MaterialCommunityIcons
-              name="alert-circle"
-              size={48}
-              color={theme.textSecondary}
+              name="alert-circle-outline"
+              size={52}
+              color={theme.danger}
             />
-            <Text className="mt-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
+            <Text className="mt-4 text-center text-base font-bold text-text dark:text-text-dark">
+              No se pudo completar
+            </Text>
+            <Text className="mt-2 text-center text-sm leading-5 text-textSecondary dark:text-textSecondary-dark">
               {errorMsg}
             </Text>
             <Button
               title="Reintentar"
               onPress={handleRetry}
-              className="mt-6"
+              className="mt-6 w-full"
             />
+            {retryFrom === "provisioning" && (
+              <Button
+                title="Editar datos"
+                variant="secondary"
+                onPress={() => setStep("form")}
+                className="mt-2.5 w-full"
+              />
+            )}
             <Button
               title="Cancelar"
               variant="ghost"
               onPress={() => router.back()}
-              className="mt-2"
+              className="mt-2 w-full"
             />
           </View>
         );
@@ -289,8 +393,8 @@ export default function AddAerationScreen() {
   return (
     <>
       <ScreenLayout
-        title="Nuevo dispositivo"
-        isScrollable={false}
+        title="Agregar soplador"
+        isScrollable={true}
         showBackButton={true}
       >
         {renderContent()}

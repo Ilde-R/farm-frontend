@@ -34,7 +34,7 @@ export interface CreateAerationResponse {
         deviceKey: string;
         blowerConfigId: string;
         blowerId: string;
-        tenantId: string;
+        tenantId?: string;
         currentThreshold: number;
     };
 }
@@ -48,7 +48,7 @@ export interface UpdateAerationPayload {
 export interface UpdateAerationResponse {
     data: {
         id: string;
-        tenantId: string;
+        tenantId?: string;
         blowerId: string;
         name: string;
         currentThreshold: number;
@@ -70,6 +70,7 @@ export interface AerationChartReading {
     date: string;
     psi: number;
     isAlert: boolean;
+    blowerConfigId?: string | null;
     blowerId?: string;
     blowerName?: string | null;
 }

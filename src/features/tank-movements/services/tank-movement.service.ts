@@ -4,7 +4,7 @@ import { CreateTankMovementOutflowPayload, CreateTankMovementTransferPayload, Ge
 
 export async function createTankMovementTransferService(data: CreateTankMovementTransferPayload): Promise<TankMovement>{
     try {
-        const response = await api.post('tank-movements/transfers', data)
+        const response = await api.post('/tank-movements/transfers', data)
         return response.data.data;
     } catch (error) {
         handleApiError(error, 'Error al registrar la transferencia')
@@ -13,7 +13,7 @@ export async function createTankMovementTransferService(data: CreateTankMovement
 
 export async function createTankMovementOutflowsService(data: CreateTankMovementOutflowPayload): Promise<TankMovement> {
     try {
-        const response = await api.post('tank-movements/outflows', data)
+        const response = await api.post('/tank-movements/outflows', data)
         return response.data.data
     } catch (error) {
         handleApiError(error, 'Error al registra el movimiento')        

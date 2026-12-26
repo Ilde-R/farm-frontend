@@ -6,12 +6,12 @@ import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { formatDate, formatQuantity } from "@/core/utils/format";
-import { useBatches, useHarvestBatch } from "@/features/batches/hooks/use-batches";
+import { useHarvestBatch, useTankBatches } from "@/features/batches/hooks/use-batches";
 import { Batch, BatchStatus } from "@/features/batches/types/batch";
 import { useTanks } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { memo, useCallback, useRef, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { memo, useCallback, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 
 const BATCH_METER_SEGMENTS = 18;
@@ -197,25 +197,12 @@ export default function TankBatchesScreen() {
     fetchBatches,
     isLoaded: hasLoaded,
     error: loadError,
-  } = useBatches();
+  } = useTankBatches(id);
   const { mutateAsync: harvestBatch } = useHarvestBatch();
   const toast = useToast();
   const tank = tanks.find((item) => item.id === id);
   const [harvestingId, setHarvestingId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const hasFocusedRef = useRef(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!hasFocusedRef.current) {
-        hasFocusedRef.current = true;
-        return;
-      }
-      void fetchBatches().catch(() => {
-        // The error is exposed through `loadError` in the query state.
-      });
-    }, [fetchBatches]),
-  );
 
   async function handleRefresh() {
     setIsRefreshing(true);
