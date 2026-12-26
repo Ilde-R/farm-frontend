@@ -7,16 +7,17 @@ import { getErrorMessage } from "@/core/utils/errors";
 import { validateEmail, validatePassword, validateUsername } from "@/core/utils/validations";
 import { useSession } from "@/features/auth/contexts/AuthContext";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 
 export default function LoginScreen() {
+  const params = useLocalSearchParams<{ email?: string }>();
   const theme = useTheme();
   const toast = useToast();
   const { login } = useSession();
   const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(params.email ?? "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -102,7 +103,7 @@ export default function LoginScreen() {
           />
 
           <TextField
-            containerClassName="mb-4"
+            containerClassName="mb-2"
             placeholder="Contraseña"
             value={password}
             onChangeText={(text) => {
@@ -113,12 +114,28 @@ export default function LoginScreen() {
             error={errors.password}
           />
 
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Recuperar contraseña"
+            onPress={() =>
+              router.push({
+                pathname: "/(auth)/forgot-password",
+                params: email.trim() ? { email: email.trim() } : undefined,
+              })
+            }
+            hitSlop={8}
+            className="mb-4 self-end py-1"
+          >
+            <Text className="text-sm font-medium text-primary dark:text-primary-dark">
+              ¿Olvidaste tu contraseña?
+            </Text>
+          </TouchableOpacity>
+
           <Button
             title="Iniciar sesión"
             onPress={handleLogin}
             loading={loading}
             size="lg"
-            className="mt-2"
           />
 
           <TouchableOpacity

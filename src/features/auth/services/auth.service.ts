@@ -3,8 +3,10 @@ import { handleApiError } from "@/core/api/errors";
 import type {
   Auth,
   AuthResponse,
+  ForgotPasswordPayload,
   LoginPayload,
-  RegisterPayload
+  RegisterPayload,
+  ResetPasswordPayload,
 } from "@/features/auth/types/auth";
 
 export async function registerService(data: RegisterPayload): Promise<Auth> {
@@ -30,5 +32,25 @@ export async function logoutService(): Promise<void> {
     await api.post("/auth/logout");
   } catch (error) {
     handleApiError(error, "Error al cerrar sesión");
+  }
+}
+
+export async function forgotPasswordService(
+  data: ForgotPasswordPayload,
+): Promise<void> {
+  try {
+    await api.post("/auth/forgot-password", data);
+  } catch (error) {
+    handleApiError(error, "No se pudo enviar el código de recuperación");
+  }
+}
+
+export async function resetPasswordService(
+  data: ResetPasswordPayload,
+): Promise<void> {
+  try {
+    await api.post("/auth/reset-password", data);
+  } catch (error) {
+    handleApiError(error, "No se pudo restablecer la contraseña");
   }
 }
