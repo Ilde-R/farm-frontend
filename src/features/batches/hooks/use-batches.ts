@@ -6,11 +6,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import {
   createBatchService,
+  getBatchAnalyticsService,
   getBatchesService,
   getBatchReportService,
   harvestBatchService,
 } from "../services/batch.service";
-import type { Batch, CreateBatchPayload } from "../types/batch";
+import type {
+  Batch,
+  BatchAnalyticsPeriod,
+  CreateBatchPayload,
+} from "../types/batch";
 
 export const batchKeys = {
   all: ["batches"] as const,
@@ -19,6 +24,8 @@ export const batchKeys = {
       ? ([...batchKeys.all, "list", tankId] as const)
       : ([...batchKeys.all, "list"] as const),
   report: (batchId: string) => [...batchKeys.all, "report", batchId] as const,
+  analytics: (period: BatchAnalyticsPeriod) =>
+    [...batchKeys.all, "analytics", period] as const,
 };
 
 async function fetchAllBatches(tankId?: string): Promise<Batch[]> {
@@ -115,6 +122,36 @@ export function useBatchReport(batchId?: string) {
       ? getErrorMessage(query.error, "No se pudo cargar el reporte del lote.")
       : null,
     fetchReport,
+  };
+}
+
+export function useBatchAnalytics(period: BatchAnalyticsPeriod = "all") {
+  const { token } = useSession();
+
+  const query = useQuery({
+    queryKey: batchKeys.analytics(period),
+    queryFn: () => getBatchAnalyticsService(period),
+    enabled: !!token,
+    staleTime: 30_000,
+  });
+
+  const { refetch } = query;
+
+  const fetchAnalytics = useCallback(async () => {
+    await refetch({ throwOnError: true });
+  }, [refetch]);
+
+  return {
+    analytics: query.data ?? null,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    error: query.error
+      ? getErrorMessage(
+          query.error,
+          "No se pudo cargar el rendimiento histórico.",
+        )
+      : null,
+    fetchAnalytics,
   };
 }
 

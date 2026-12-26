@@ -8,6 +8,8 @@ import { getErrorMessage } from "@/core/utils/errors";
 import { formatQuantity } from "@/core/utils/format";
 import { DEFAULT_THRESHOLD_PSI } from "@/features/aeration/constants/aeration.constants";
 import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
+import { getAerationIncidentsService } from "@/features/aeration/services/aeration.service";
+import type { AerationReadingPeriod } from "@/features/aeration/types/aeration";
 import ActivityChart, {
   type MovementChartMetric,
 } from "@/features/dashboard/components/activity-chart";
@@ -19,6 +21,7 @@ import type {
   DashboardSubscription,
 } from "@/features/dashboard/types/dashboard";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
@@ -247,6 +250,15 @@ function formatDeltaDisplay(
   };
 }
 
+function formatDurationShort(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes < 1) return "< 1 min";
+  const rounded = Math.round(minutes);
+  if (rounded < 60) return `${rounded} min`;
+  const hours = Math.floor(rounded / 60);
+  const rem = rounded % 60;
+  return rem > 0 ? `${hours} h ${rem} min` : `${hours} h`;
+}
+
 export default function DashboardScreen() {
   const theme = useTheme();
   const scheme = useColorScheme();
@@ -265,6 +277,20 @@ export default function DashboardScreen() {
     useDashboardSummary(period);
   const { latestReadings, onlineDevices, offlineDevices, thresholds, refreshDevices } =
     useSocket();
+
+  const incidentPeriod: AerationReadingPeriod =
+    period === "30d" ? "month" : period;
+  const incidentsQuery = useQuery({
+    queryKey: ["aeration", "incidents", "dashboard", incidentPeriod],
+    queryFn: () =>
+      getAerationIncidentsService({
+        period: incidentPeriod,
+        limit: 5,
+      }),
+    enabled: Boolean(summary && summary.aerations.totalBlowers > 0),
+    staleTime: 60_000,
+  });
+  const incidentsSummary = incidentsQuery.data;
 
   const activePeriodMeta =
     PERIOD_OPTIONS.find((item) => item.value === period) ?? PERIOD_OPTIONS[3];
@@ -339,7 +365,11 @@ export default function DashboardScreen() {
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await Promise.all([fetchSummary(), refreshDevices()]);
+      await Promise.all([
+        fetchSummary(),
+        refreshDevices(),
+        incidentsQuery.refetch(),
+      ]);
     } catch (err) {
       toast.show({
         message: getErrorMessage(err, "No se pudo actualizar el inicio."),
@@ -473,6 +503,15 @@ export default function DashboardScreen() {
         />
       ) : summary ? (
         <View className="pt-1">
+          {summary.farmName ? (
+            <Text
+              numberOfLines={1}
+              className="mb-2.5 text-xs font-medium text-textSecondary dark:text-textSecondary-dark"
+            >
+              {summary.farmName}
+            </Text>
+          ) : null}
+
           {/* ── Selector de periodo en una línea ── */}
           <ScrollView
             horizontal
@@ -960,6 +999,52 @@ export default function DashboardScreen() {
                     en las últimas 24 h
                   </Text>
                 ) : null}
+
+                {incidentsSummary && incidentsSummary.totalIncidents > 0 && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    activeOpacity={0.72}
+                    onPress={() => router.push("/(app)/(tabs)/sensors")}
+                    className="mt-3 flex-row items-center justify-between border-t border-border/40 pt-2.5 dark:border-border-dark/40"
+                  >
+                    <View className="min-w-0 flex-1 flex-row items-center gap-1.5 pr-2">
+                      <View
+                        style={{ backgroundColor: theme.danger }}
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      />
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs text-textSecondary dark:text-textSecondary-dark"
+                      >
+                        <Text
+                          style={{
+                            color:
+                              incidentsSummary.ongoingCount > 0
+                                ? theme.danger
+                                : theme.text,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                          className="font-semibold"
+                        >
+                          {incidentsSummary.totalIncidents}{" "}
+                          {incidentsSummary.totalIncidents === 1
+                            ? "incidente"
+                            : "incidentes"}
+                        </Text>
+                        {" · "}
+                        {formatDurationShort(
+                          incidentsSummary.totalDurationMinutes,
+                        )}
+                        {incidentsSummary.ongoingCount > 0 ? " · En curso" : ""}
+                      </Text>
+                    </View>
+                    <MaterialCommunityIcons
+                      name="chevron-right"
+                      size={15}
+                      color={theme.textTertiary}
+                    />
+                  </TouchableOpacity>
+                )}
               </>
             )}
           </View>
@@ -1087,21 +1172,38 @@ export default function DashboardScreen() {
               }}
             />
 
-            {/* Cosechas cerradas en el periodo */}
-            <View className="mt-3.5 flex-row items-center justify-between border-t border-border/50 pt-3 dark:border-border-dark/50">
-              <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
-                Cosechas en el periodo
-              </Text>
-              <Text
-                style={{ fontVariant: ["tabular-nums"] }}
-                className="text-xs font-bold text-text dark:text-text-dark"
-              >
-                {summary.movements.harvestedBatchesCount}{" "}
-                {summary.movements.harvestedBatchesCount === 1
-                  ? "lote cerrado"
-                  : "lotes cerrados"}
-              </Text>
-            </View>
+            {/* Acceso a rendimiento histórico de cosechas y ranking por tanque */}
+            <TouchableOpacity
+              accessibilityRole="button"
+              activeOpacity={0.72}
+              onPress={() => router.push("/(app)/analytics")}
+              className="mt-3.5 flex-row items-center justify-between border-t border-border/50 pt-3 dark:border-border-dark/50"
+            >
+              <View className="min-w-0 flex-1 pr-2">
+                <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+                  Cosechas y rendimiento histórico
+                </Text>
+                <Text
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark"
+                >
+                  {summary.movements.harvestedBatchesCount}{" "}
+                  {summary.movements.harvestedBatchesCount === 1
+                    ? "lote cerrado en el periodo"
+                    : "lotes cerrados en el periodo"}
+                </Text>
+              </View>
+              <View className="shrink-0 flex-row items-center gap-0.5">
+                <Text className="text-xs font-medium text-primary dark:text-primary-dark">
+                  Ver ranking
+                </Text>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={15}
+                  color={theme.primary}
+                />
+              </View>
+            </TouchableOpacity>
           </View>
 
           {/* ── Bloque 5: Actividad reciente ── */}
@@ -1115,11 +1217,11 @@ export default function DashboardScreen() {
                 accessibilityRole="button"
                 activeOpacity={0.7}
                 hitSlop={8}
-                onPress={() => router.push("/(app)/(tabs)/tanks")}
+                onPress={() => router.push("/(app)/movements")}
                 className="flex-row items-center gap-0.5"
               >
                 <Text className="text-xs font-medium text-primary dark:text-primary-dark">
-                  Ver tanques
+                  Ver bitácora
                 </Text>
                 <MaterialCommunityIcons
                   name="chevron-right"

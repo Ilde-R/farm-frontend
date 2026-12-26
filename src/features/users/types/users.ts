@@ -2,6 +2,7 @@ export interface User {
     id: string
     username: string
     email: string
+    farmName?: string
 }
 
 export interface GetProfileResponse{

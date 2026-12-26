@@ -88,3 +88,32 @@ export interface BatchReport {
 export interface GetBatchReportResponse {
     data: BatchReport;
 }
+
+export type BatchAnalyticsPeriod = 'month' | 'year' | 'all';
+
+export interface TankMortalityRankingItem {
+    tankId: string;
+    tankNumber: number;
+    totalMortality: number;
+    totalAccountedIn: number;
+    mortalityRate: number;
+    survivalRate: number;
+    batchesCount: number;
+}
+
+export interface BatchAnalytics {
+    harvestedBatchesCount: number;
+    activeBatchesCount: number;
+    totalSoldHistorical: number;
+    totalMortalityHistorical: number;
+    avgSurvivalRate: number | null;
+    weightedSurvivalRate: number | null;
+    avgDaysInCulture: number | null;
+    minDaysInCulture: number | null;
+    maxDaysInCulture: number | null;
+    tankMortalityRanking: TankMortalityRankingItem[];
+}
+
+export interface GetBatchAnalyticsResponse {
+    data: BatchAnalytics;
+}

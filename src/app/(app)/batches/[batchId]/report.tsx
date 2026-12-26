@@ -6,6 +6,7 @@ import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
 import { formatQuantity } from "@/core/utils/format";
+import { useSession } from "@/features/auth/contexts/AuthContext";
 import { useBatchReport } from "@/features/batches/hooks/use-batches";
 import {
   BatchStatus,
@@ -94,12 +95,12 @@ function getTimelineEventMeta(
   }
 }
 
-function buildShareMessage(report: BatchReport): string {
+function buildShareMessage(report: BatchReport, farmName?: string): string {
   const { batch, summary } = report;
   const tankLabel = `Tanque ${String(batch.tankNumber).padStart(2, "0")}`;
   const isHarvested = batch.batchesStatus === BatchStatus.HARVESTED;
   const lines = [
-    `BioGestión · ${isHarvested ? "Resumen de cosecha" : "Reporte de lote"}`,
+    `${farmName?.trim() || "BioGestión"} · ${isHarvested ? "Resumen de cosecha" : "Reporte de lote"}`,
     `${tankLabel} · ${batch.daysInCulture} ${batch.daysInCulture === 1 ? "día" : "días"} de cultivo`,
     `Siembra: ${formatShortDate(batch.stockingDate)}${
       batch.harvestedDate
@@ -222,6 +223,7 @@ export default function BatchReportScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const toast = useToast();
+  const { user } = useSession();
 
   const { report, isLoading, error, fetchReport } = useBatchReport(batchId);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -246,7 +248,7 @@ export default function BatchReportScreen() {
     if (!report) return;
     try {
       await Share.share({
-        message: buildShareMessage(report),
+        message: buildShareMessage(report, user?.farmName),
       });
     } catch (err) {
       toast.show({

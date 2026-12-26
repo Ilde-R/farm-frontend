@@ -84,6 +84,7 @@ export interface DashboardSubscription {
 
 export interface DashboardSummary {
   generatedAt: string;
+  farmName?: string;
   tanks: {
     total: number;
     active: number;

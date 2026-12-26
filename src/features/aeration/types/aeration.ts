@@ -80,6 +80,30 @@ export interface AerationChartReading {
     alertsCount?: number;
 }
 
+export interface AerationIncident {
+    id: string;
+    blowerConfigId: string;
+    blowerId: string;
+    blowerName: string | null;
+    startedAt: string;
+    endedAt: string | null;
+    durationMinutes: number;
+    minPsi: number;
+    readingsCount: number;
+    ongoing: boolean;
+}
+
+export interface AerationIncidentsData {
+    totalIncidents: number;
+    ongoingCount: number;
+    totalDurationMinutes: number;
+    items: AerationIncident[];
+}
+
+export interface GetAerationIncidentsResponse {
+    data: AerationIncidentsData;
+}
+
 export interface ConfigureEspPayload {
     ssid: string;
     pass: string;

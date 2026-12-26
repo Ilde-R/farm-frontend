@@ -2,8 +2,11 @@ import { api } from "@/core/api/axios.config";
 import { handleApiError } from "@/core/api/errors";
 import {
     Batch,
+    BatchAnalytics,
+    BatchAnalyticsPeriod,
     BatchReport,
     CreateBatchPayload,
+    GetBatchAnalyticsResponse,
     GetBatchReportResponse,
     GetBatchResponse,
 } from "../types/batch";
@@ -53,5 +56,18 @@ export async function getBatchReportService(batchId: string): Promise<BatchRepor
         return response.data.data;
     } catch (error) {
         handleApiError(error, 'Error al obtener el reporte del lote');
+    }
+}
+
+export async function getBatchAnalyticsService(
+    period: BatchAnalyticsPeriod = 'all',
+): Promise<BatchAnalytics> {
+    try {
+        const response = await api.get<GetBatchAnalyticsResponse>('/batches/analytics', {
+            params: { period },
+        });
+        return response.data.data;
+    } catch (error) {
+        handleApiError(error, 'Error al obtener el rendimiento histórico');
     }
 }

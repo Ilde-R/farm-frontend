@@ -3,22 +3,26 @@ import { useSession } from "@/features/auth/contexts/AuthContext";
 import { batchKeys } from "@/features/batches/hooks/use-batches";
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { tankKeys } from "@/features/tanks/hooks/use-tanks";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
 import {
   createTankMovementOutflowsService,
   createTankMovementTransferService,
+  getGlobalTankMovementsService,
   getTankMovementService,
 } from "../services/tank-movement.service";
 import type {
   CreateTankMovementOutflowPayload,
   CreateTankMovementTransferPayload,
+  GlobalTankMovementsParams,
 } from "../types/tank-movement";
 
 export const tankMovementKeys = {
   all: ["tank-movements"] as const,
   detail: (tankId: string, filters?: { from?: string; to?: string }) =>
     [...tankMovementKeys.all, tankId, filters ?? {}] as const,
+  global: (filters: Omit<GlobalTankMovementsParams, "page">) =>
+    [...tankMovementKeys.all, "global", filters] as const,
 };
 
 export function useTankMovements(
@@ -51,6 +55,58 @@ export function useTankMovements(
         )
       : null,
     fetchTankMovements,
+  };
+}
+
+export function useGlobalTankMovements(
+  filters: Omit<GlobalTankMovementsParams, "page">,
+) {
+  const { token } = useSession();
+  const limit = filters.limit ?? 30;
+
+  const query = useInfiniteQuery({
+    queryKey: tankMovementKeys.global(filters),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      getGlobalTankMovementsService({
+        ...filters,
+        page: pageParam,
+        limit,
+      }),
+    getNextPageParam: (lastPage) => {
+      const loaded = lastPage.page * lastPage.limit;
+      return loaded < lastPage.total ? lastPage.page + 1 : undefined;
+    },
+    enabled: !!token,
+    staleTime: 30_000,
+  });
+
+  const items = useMemo(
+    () => query.data?.pages.flatMap((page) => page.items) ?? [],
+    [query.data],
+  );
+  const firstPage = query.data?.pages[0];
+
+  return {
+    items,
+    total: firstPage?.total ?? 0,
+    summary: firstPage?.summary ?? {
+      salesQuantity: 0,
+      mortalityQuantity: 0,
+      transfersQuantity: 0,
+    },
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    isFetchingNextPage: query.isFetchingNextPage,
+    hasNextPage: Boolean(query.hasNextPage),
+    error: query.error
+      ? getErrorMessage(
+          query.error,
+          "No se pudo cargar la bitácora de movimientos.",
+        )
+      : null,
+    fetchNextPage: query.fetchNextPage,
+    refetch: query.refetch,
   };
 }
 

@@ -1,7 +1,10 @@
 import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
 import { SENSOR_MAX_PSI } from "@/features/aeration/constants/aeration.constants";
-import { getAerationReadingsChartService } from "@/features/aeration/services/aeration.service";
+import {
+  getAerationIncidentsService,
+  getAerationReadingsChartService,
+} from "@/features/aeration/services/aeration.service";
 import type {
   AerationChartReading,
   AerationReadingPeriod,
@@ -84,6 +87,60 @@ function formatPointTimestamp(
   });
 }
 
+function formatDurationMinutes(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes < 1) return "< 1 min";
+  const rounded = Math.round(minutes);
+  if (rounded < 60) return `${rounded} min`;
+  const hours = Math.floor(rounded / 60);
+  const rem = rounded % 60;
+  return rem > 0 ? `${hours} h ${rem} min` : `${hours} h`;
+}
+
+function formatIncidentRange(
+  startedAt: string,
+  endedAt: string | null,
+  ongoing: boolean,
+): string {
+  const start = new Date(startedAt);
+  if (Number.isNaN(start.getTime())) return "--";
+
+  const now = new Date();
+  const isToday = start.toDateString() === now.toDateString();
+  const startDay = isToday
+    ? "Hoy"
+    : start.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  const startTime = start.toLocaleTimeString("es-MX", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  if (ongoing || !endedAt) {
+    return `${startDay} · ${startTime} · En curso`;
+  }
+
+  const end = new Date(endedAt);
+  if (Number.isNaN(end.getTime())) {
+    return `${startDay} · ${startTime}`;
+  }
+
+  const endTime = end.toLocaleTimeString("es-MX", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  if (start.toDateString() === end.toDateString()) {
+    return `${startDay} · ${startTime}–${endTime}`;
+  }
+
+  const endDay = end.toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+  });
+  return `${startDay} ${startTime} → ${endDay} ${endTime}`;
+}
+
 export default function BlowerHistorySheet({
   visible,
   blowerConfigId,
@@ -112,6 +169,20 @@ export default function BlowerHistorySheet({
         ? initialTodayReadings
         : undefined,
   });
+
+  const incidentsQuery = useQuery({
+    queryKey: ["aeration", "incidents", period, blowerConfigId],
+    queryFn: () =>
+      getAerationIncidentsService({
+        period,
+        blowerConfigId,
+        limit: 20,
+      }),
+    enabled: visible && Boolean(blowerConfigId),
+    staleTime: 60_000,
+  });
+
+  const incidentsData = incidentsQuery.data;
 
   const readings = useMemo(
     () =>
@@ -815,7 +886,7 @@ export default function BlowerHistorySheet({
                       numberOfLines={1}
                       className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark"
                     >
-                      Alertas
+                      {incidentsData ? "Incidentes" : "Alertas"}
                     </Text>
                     <Text
                       maxFontSizeMultiplier={1.12}
@@ -824,12 +895,14 @@ export default function BlowerHistorySheet({
                       minimumFontScale={0.78}
                       style={{
                         color:
-                          stats.totalAlerts > 0 ? theme.danger : theme.success,
+                          (incidentsData?.totalIncidents ?? stats.totalAlerts) > 0
+                            ? theme.danger
+                            : theme.success,
                         fontVariant: ["tabular-nums"],
                       }}
                       className="mt-0.5 text-sm font-bold"
                     >
-                      {stats.totalAlerts}
+                      {incidentsData?.totalIncidents ?? stats.totalAlerts}
                     </Text>
                   </View>
                 </View>
@@ -842,13 +915,98 @@ export default function BlowerHistorySheet({
               </View>
             )}
 
-            {/* Eventos recientes de alerta en este periodo */}
-            {stats.alertEvents.length > 0 && (
-              <View className="mt-4 border-t border-border/60 pt-4 dark:border-border-dark/60">
-                <Text className="mb-2 text-xs font-semibold text-text dark:text-text-dark">
-                  Caídas recientes bajo umbral
+            {/* Episodios reales de caída de presión (con inicio, fin y duración) */}
+            <View className="mt-4 border-t border-border/60 pt-4 dark:border-border-dark/60">
+              <View className="mb-2 flex-row items-center justify-between gap-2">
+                <Text className="text-xs font-semibold text-text dark:text-text-dark">
+                  Incidentes de presión
                 </Text>
-                {stats.alertEvents.map((event, index) => {
+                {incidentsData && incidentsData.totalIncidents > 0 && (
+                  <Text
+                    style={{
+                      color:
+                        incidentsData.ongoingCount > 0
+                          ? theme.danger
+                          : theme.textTertiary,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                    className="text-[11px] font-medium"
+                  >
+                    {incidentsData.ongoingCount > 0
+                      ? `${incidentsData.ongoingCount} en curso · `
+                      : ""}
+                    {formatDurationMinutes(incidentsData.totalDurationMinutes)}
+                  </Text>
+                )}
+              </View>
+
+              {incidentsQuery.isLoading && !incidentsData ? (
+                <Text className="py-2 text-xs text-textTertiary dark:text-textTertiary-dark">
+                  Cargando incidentes…
+                </Text>
+              ) : incidentsData && incidentsData.items.length > 0 ? (
+                incidentsData.items.slice(0, 8).map((incident, index) => (
+                  <View
+                    key={incident.id}
+                    className={`flex-row items-center justify-between py-2.5 ${
+                      index > 0
+                        ? "border-t border-border/40 dark:border-border-dark/40"
+                        : ""
+                    }`}
+                  >
+                    <View className="min-w-0 flex-1 flex-row items-center gap-2 pr-3">
+                      <View
+                        style={{ backgroundColor: theme.danger }}
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      />
+                      <View className="min-w-0 flex-1">
+                        <Text
+                          numberOfLines={1}
+                          className="text-xs font-medium text-text dark:text-text-dark"
+                        >
+                          {formatIncidentRange(
+                            incident.startedAt,
+                            incident.endedAt,
+                            incident.ongoing,
+                          )}
+                        </Text>
+                        <Text className="mt-0.5 text-[11px] text-textTertiary dark:text-textTertiary-dark">
+                          Duración{" "}
+                          <Text
+                            style={{
+                              color: incident.ongoing
+                                ? theme.danger
+                                : theme.textSecondary,
+                            }}
+                            className="font-semibold"
+                          >
+                            {formatDurationMinutes(incident.durationMinutes)}
+                          </Text>
+                          {incident.readingsCount > 1
+                            ? ` · ${incident.readingsCount} lecturas`
+                            : ""}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="shrink-0 items-end">
+                      <Text
+                        style={{
+                          color: theme.danger,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                        className="text-xs font-bold"
+                      >
+                        {incident.minPsi.toFixed(2)} PSI
+                      </Text>
+                      <Text className="text-[10px] text-textTertiary dark:text-textTertiary-dark">
+                        mínimo
+                      </Text>
+                    </View>
+                  </View>
+                ))
+              ) : !incidentsData && stats.alertEvents.length > 0 ? (
+                stats.alertEvents.map((event, index) => {
                   const minVal = Number.isFinite(event.minPsi)
                     ? (event.minPsi as number)
                     : event.psi;
@@ -895,9 +1053,13 @@ export default function BlowerHistorySheet({
                       </Text>
                     </View>
                   );
-                })}
-              </View>
-            )}
+                })
+              ) : (
+                <Text className="py-1 text-xs text-textTertiary dark:text-textTertiary-dark">
+                  Sin incidentes de presión registrados en este periodo.
+                </Text>
+              )}
+            </View>
           </ScrollView>
         </View>
       </View>

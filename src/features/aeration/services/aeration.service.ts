@@ -5,10 +5,12 @@ import { logger } from "@/core/utils/logger";
 import {
   type Aeration,
   type AerationChartReading,
+  type AerationIncidentsData,
   type AerationReadingPeriod,
   type ConfigureEspPayload,
   type CreateAerationPayload,
   type CreateAerationResponse,
+  type GetAerationIncidentsResponse,
   type UpdateAerationPayload,
   type UpdateAerationResponse,
 } from "../types/aeration";
@@ -64,6 +66,30 @@ export async function getAerationReadingsChartService(
     return response.data.data;
   } catch (error) {
     handleApiError(error, "Error al obtener el historial de presión");
+  }
+}
+
+export async function getAerationIncidentsService(params?: {
+  period?: AerationReadingPeriod;
+  blowerConfigId?: string;
+  limit?: number;
+}): Promise<AerationIncidentsData> {
+  try {
+    const response = await api.get<GetAerationIncidentsResponse>(
+      "/aerations/incidents",
+      {
+        params: {
+          period: params?.period ?? "month",
+          ...(params?.blowerConfigId
+            ? { blowerConfigId: params.blowerConfigId }
+            : {}),
+          ...(params?.limit ? { limit: params.limit } : {}),
+        },
+      },
+    );
+    return response.data.data;
+  } catch (error) {
+    handleApiError(error, "Error al obtener los incidentes de presión");
   }
 }
 

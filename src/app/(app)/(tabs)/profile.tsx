@@ -10,7 +10,7 @@ import { useSession } from "@/features/auth/contexts/AuthContext";
 import { useSubscriptionMe } from "@/features/subscriptions/hooks/use-subscription";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, TouchableOpacity, View } from "react-native";
 
 type ViewMode = "view" | "edit";
@@ -29,6 +29,15 @@ export default function ProfileScreen() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const syncedFarmNameRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || user.farmName !== undefined || syncedFarmNameRef.current) {
+      return;
+    }
+    syncedFarmNameRef.current = true;
+    void refreshUser();
+  }, [user, refreshUser]);
 
   function clearError(field: string) {
     setErrors((prev) => {
@@ -163,9 +172,16 @@ export default function ProfileScreen() {
 
         {mode === "view" ? (
           <>
-            <Text className="mb-1 text-xl font-bold text-text dark:text-text-dark">
+            <Text className="mb-1 text-center text-xl font-bold text-text dark:text-text-dark">
               {user?.username}
             </Text>
+            {user?.farmName &&
+            user.farmName.trim().toLowerCase() !==
+              (user.username ?? "").trim().toLowerCase() ? (
+              <Text className="mb-0.5 text-center text-xs font-semibold text-primary dark:text-primary-dark">
+                {user.farmName}
+              </Text>
+            ) : null}
             <Text className="text-sm text-textSecondary dark:text-textSecondary-dark">
               {user?.email}
             </Text>

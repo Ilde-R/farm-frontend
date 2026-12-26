@@ -75,3 +75,32 @@ export interface CreateTankMovementOutflowPayload {
     movementDate: string;
     notes?: string;
 }
+
+export interface GlobalTankMovementsParams {
+    movementType?: MovementType;
+    tankId?: string;
+    batchId?: string;
+    from?: string;
+    to?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+}
+
+export interface GlobalTankMovementsSummary {
+    salesQuantity: number;
+    mortalityQuantity: number;
+    transfersQuantity: number;
+}
+
+export interface GlobalTankMovementsData {
+    items: TankMovement[];
+    total: number;
+    page: number;
+    limit: number;
+    summary: GlobalTankMovementsSummary;
+}
+
+export interface GetGlobalTankMovementsResponse {
+    data: GlobalTankMovementsData;
+}
