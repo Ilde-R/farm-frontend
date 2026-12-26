@@ -17,6 +17,13 @@ export const api = axios.create({
 let isRefreshing = false;
 let isAlertVisible = false;
 let isSubscriptionAlertVisible = false;
+let isViewingSubscriptionScreen = false;
+let lastSubscriptionAlertAt = 0;
+const SUBSCRIPTION_ALERT_COOLDOWN_MS = 10_000;
+
+export function setViewingSubscriptionScreen(viewing: boolean) {
+  isViewingSubscriptionScreen = viewing;
+}
 let failedQueue: Array<{
   resolve: (token: string) => void;
   reject: (error: any) => void;
@@ -113,7 +120,12 @@ api.interceptors.request.use(
 );
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (!response.config.url?.includes('/subscriptions/me')) {
+      lastSubscriptionAlertAt = 0;
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
@@ -145,8 +157,15 @@ api.interceptors.response.use(
 
       emitSubscriptionBlocked({ code, message });
 
-      if (!isSubscriptionAlertVisible) {
+      const now = Date.now();
+      const canShowAlert =
+        !isSubscriptionAlertVisible &&
+        !isViewingSubscriptionScreen &&
+        now - lastSubscriptionAlertAt > SUBSCRIPTION_ALERT_COOLDOWN_MS;
+
+      if (canShowAlert) {
         isSubscriptionAlertVisible = true;
+        lastSubscriptionAlertAt = now;
         Alert.alert(
           'Suscripción requerida',
           message,
@@ -156,13 +175,15 @@ api.interceptors.response.use(
               style: 'cancel',
               onPress: () => {
                 isSubscriptionAlertVisible = false;
+                lastSubscriptionAlertAt = Date.now();
               },
             },
             {
               text: 'Ver mi plan',
               onPress: () => {
                 isSubscriptionAlertVisible = false;
-                router.push('/(app)/subscription');
+                lastSubscriptionAlertAt = Date.now();
+                router.navigate('/(app)/subscription');
               },
             },
           ],
@@ -170,6 +191,7 @@ api.interceptors.response.use(
             cancelable: true,
             onDismiss: () => {
               isSubscriptionAlertVisible = false;
+              lastSubscriptionAlertAt = Date.now();
             },
           },
         );

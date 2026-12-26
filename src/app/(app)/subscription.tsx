@@ -1,3 +1,4 @@
+import { setViewingSubscriptionScreen } from "@/core/api/axios.config";
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
@@ -5,14 +6,19 @@ import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
+import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
 import { useSession } from "@/features/auth/contexts/AuthContext";
+import { batchKeys } from "@/features/batches/hooks/use-batches";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { useSubscriptionMe } from "@/features/subscriptions/hooks/use-subscription";
 import type {
   SubscriptionBlockReason,
   SubscriptionStatus,
 } from "@/features/subscriptions/types/subscription";
+import { tankKeys } from "@/features/tanks/hooks/use-tanks";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
 
 const SUPPORT_WHATSAPP_E164 = "527714405760";
@@ -141,11 +147,20 @@ export default function SubscriptionScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const toast = useToast();
+  const queryClient = useQueryClient();
   const { user } = useSession();
+  const { refreshDevices } = useSocket();
 
   const { subscription, isLoading, error, fetchSubscription } =
     useSubscriptionMe();
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useEffect(() => {
+    setViewingSubscriptionScreen(true);
+    return () => {
+      setViewingSubscriptionScreen(false);
+    };
+  }, []);
 
   const needsRenewal = Boolean(
     subscription &&
@@ -176,7 +191,15 @@ export default function SubscriptionScreen() {
   async function handleRefresh() {
     setIsRefreshing(true);
     try {
-      await fetchSubscription();
+      const updated = await fetchSubscription();
+      if (updated?.isAllowed) {
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+          queryClient.invalidateQueries({ queryKey: tankKeys.list() }),
+          queryClient.invalidateQueries({ queryKey: batchKeys.all }),
+          refreshDevices(),
+        ]);
+      }
     } catch (err) {
       toast.show({
         message: getErrorMessage(

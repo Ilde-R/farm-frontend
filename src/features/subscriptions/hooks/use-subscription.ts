@@ -22,7 +22,8 @@ export function useSubscriptionMe() {
   const { refetch } = query;
 
   const fetchSubscription = useCallback(async () => {
-    await refetch({ throwOnError: true });
+    const result = await refetch({ throwOnError: true });
+    return result.data ?? null;
   }, [refetch]);
 
   return {

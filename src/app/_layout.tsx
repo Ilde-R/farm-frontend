@@ -10,7 +10,6 @@ import {
 } from "@/core/utils/notifications";
 import { SocketProvider } from "@/features/aeration/contexts/AerationSocketContext";
 import { SessionProvider, useSession } from "@/features/auth/contexts/AuthContext";
-import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -65,7 +64,6 @@ function RootNavigator() {
     if (!token) return;
     return onSubscriptionBlocked(() => {
       void queryClient.invalidateQueries({ queryKey: subscriptionKeys.me() });
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     });
   }, [token]);
 
