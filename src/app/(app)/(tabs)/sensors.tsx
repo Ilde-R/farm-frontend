@@ -255,6 +255,7 @@ export default function SensorsScreen() {
           <BlowerCard
             key={b.blowerId || i}
             blowerId={b.blowerId}
+            blowerConfigId={b.blowerConfigId}
             name={b.name}
             psi={b.psi}
             isOnline={b.isOnline}

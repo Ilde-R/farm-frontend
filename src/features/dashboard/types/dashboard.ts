@@ -25,6 +25,25 @@ export interface DashboardDailyPoint {
   sales: number;
   mortality: number;
   transfers: number;
+  stocked?: number;
+}
+
+export interface DashboardMovementsComparison {
+  previousSalesQuantity: number;
+  previousMortalityQuantity: number;
+  previousTransfersQuantity: number;
+  previousStockedQuantity: number;
+  salesDeltaPct: number | null;
+  mortalityDeltaPct: number | null;
+  transfersDeltaPct: number | null;
+  stockedDeltaPct: number | null;
+}
+
+export interface DashboardAerationAlertPoint {
+  date: string;
+  alertsCount: number;
+  minPsi: number | null;
+  avgPsi: number | null;
 }
 
 export interface DashboardRecentMovement {
@@ -89,6 +108,7 @@ export interface DashboardSummary {
     stockedQuantity: number;
     stockedBatchesCount: number;
     harvestedBatchesCount: number;
+    comparison?: DashboardMovementsComparison;
     dailySeries: DashboardDailyPoint[];
     recent: DashboardRecentMovement[];
   };
@@ -98,6 +118,8 @@ export interface DashboardSummary {
     offlineCount: number;
     activeAlertsCount: number;
     alertsLast24h: number;
+    alertsInPeriod?: number;
+    alertsSeries?: DashboardAerationAlertPoint[];
     blowers: DashboardBlower[];
   };
   subscription: DashboardSubscription;

@@ -11,6 +11,7 @@ import { useSocket } from "@/features/aeration/contexts/AerationSocketContext";
 import ActivityChart, {
   type MovementChartMetric,
 } from "@/features/dashboard/components/activity-chart";
+import AerationAlertsChart from "@/features/dashboard/components/aeration-alerts-chart";
 import { useDashboardSummary } from "@/features/dashboard/hooks/use-dashboard";
 import type {
   DashboardPeriod,
@@ -215,6 +216,37 @@ function getRecentMovementTitle(movement: DashboardRecentMovement): string {
   }
 }
 
+function formatDeltaDisplay(
+  deltaPct: number | null | undefined,
+  metric: MovementChartMetric,
+  theme: ReturnType<typeof useTheme>,
+): { text: string; color: string } | null {
+  if (deltaPct == null || !Number.isFinite(deltaPct)) return null;
+  if (Math.abs(deltaPct) < 0.05) {
+    return { text: "0%", color: theme.textTertiary };
+  }
+  const isUp = deltaPct > 0;
+  const arrow = isUp ? "↑" : "↓";
+  const formatted = `${arrow} ${Math.abs(deltaPct).toFixed(1).replace(/\.0$/, "")}%`;
+
+  if (metric === "mortality") {
+    return {
+      text: formatted,
+      color: isUp ? theme.danger : theme.success,
+    };
+  }
+  if (metric === "transfers") {
+    return {
+      text: formatted,
+      color: theme.textSecondary,
+    };
+  }
+  return {
+    text: formatted,
+    color: isUp ? theme.success : theme.textSecondary,
+  };
+}
+
 export default function DashboardScreen() {
   const theme = useTheme();
   const scheme = useColorScheme();
@@ -283,6 +315,10 @@ export default function DashboardScreen() {
       offlineCount: blowers.length - onlineCount,
       activeAlertsCount,
       alertsLast24h: summary?.aerations.alertsLast24h ?? 0,
+      referenceThreshold:
+        blowers.length > 0
+          ? Math.min(...blowers.map((b) => b.threshold))
+          : null,
     };
   }, [summary, latestReadings, onlineDevices, offlineDevices, thresholds]);
 
@@ -291,6 +327,7 @@ export default function DashboardScreen() {
     if (summary.movements.salesQuantity > 0) return "sales";
     if (summary.movements.mortalityQuantity > 0) return "mortality";
     if (summary.movements.transfersQuantity > 0) return "transfers";
+    if (summary.movements.stockedQuantity > 0) return "stocked";
     return "sales";
   }, [summary]);
 
@@ -343,10 +380,15 @@ export default function DashboardScreen() {
           ? "Todo normal"
           : null;
 
+  const comparison = summary?.movements.comparison;
+
   const metricTabs: {
     key: MovementChartMetric;
     label: string;
     value: number;
+    previousValue?: number;
+    deltaPct?: number | null;
+    extraMeta?: string;
     color: string;
   }[] = summary
     ? [
@@ -354,19 +396,41 @@ export default function DashboardScreen() {
           key: "sales",
           label: "Ventas",
           value: summary.movements.salesQuantity,
+          previousValue: comparison?.previousSalesQuantity,
+          deltaPct: comparison?.salesDeltaPct,
           color: theme.info,
         },
         {
           key: "mortality",
           label: "Mortandad",
           value: summary.movements.mortalityQuantity,
+          previousValue: comparison?.previousMortalityQuantity,
+          deltaPct: comparison?.mortalityDeltaPct,
           color: theme.danger,
         },
         {
           key: "transfers",
           label: "Traslados",
           value: summary.movements.transfersQuantity,
+          previousValue: comparison?.previousTransfersQuantity,
+          deltaPct: comparison?.transfersDeltaPct,
           color: theme.success,
+        },
+        {
+          key: "stocked",
+          label: "Siembras",
+          value: summary.movements.stockedQuantity,
+          previousValue: comparison?.previousStockedQuantity,
+          deltaPct: comparison?.stockedDeltaPct,
+          extraMeta:
+            summary.movements.stockedBatchesCount > 0
+              ? `${summary.movements.stockedBatchesCount} ${
+                  summary.movements.stockedBatchesCount === 1
+                    ? "lote"
+                    : "lotes"
+                }`
+              : undefined,
+          color: theme.primary,
         },
       ]
     : [];
@@ -376,7 +440,9 @@ export default function DashboardScreen() {
       ? theme.info
       : selectedMetric === "mortality"
         ? theme.danger
-        : theme.success;
+        : selectedMetric === "transfers"
+          ? theme.success
+          : theme.primary;
 
   const headerRight =
     isFetching && summary && !isRefreshing ? (
@@ -873,7 +939,19 @@ export default function DashboardScreen() {
                   );
                 })}
 
-                {liveAeration.alertsLast24h > 0 && (
+                {summary.aerations.alertsSeries &&
+                summary.aerations.alertsSeries.length > 0 ? (
+                  <AerationAlertsChart
+                    period={period}
+                    periodSubtitle={activePeriodMeta.subtitle}
+                    alertsInPeriod={
+                      summary.aerations.alertsInPeriod ??
+                      liveAeration.alertsLast24h
+                    }
+                    series={summary.aerations.alertsSeries}
+                    referenceThreshold={liveAeration.referenceThreshold}
+                  />
+                ) : liveAeration.alertsLast24h > 0 ? (
                   <Text className="mt-1 text-[11px] text-textTertiary dark:text-textTertiary-dark">
                     {liveAeration.alertsLast24h}{" "}
                     {liveAeration.alertsLast24h === 1
@@ -881,7 +959,7 @@ export default function DashboardScreen() {
                       : "alertas de presión"}{" "}
                     en las últimas 24 h
                   </Text>
-                )}
+                ) : null}
               </>
             )}
           </View>
@@ -897,56 +975,103 @@ export default function DashboardScreen() {
               </Text>
             </View>
 
-            {/* Selector interactivo de métrica (Ventas / Mortandad / Traslados) */}
-            <View className="mb-3 flex-row gap-2">
-              {metricTabs.map((item) => {
-                const isSelected = selectedMetric === item.key && period !== "today";
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    activeOpacity={0.75}
-                    onPress={() =>
-                      setMetricChoice({ period, metric: item.key })
-                    }
-                    style={{
-                      borderColor: isSelected
-                        ? `${item.color}55`
-                        : isDark
-                          ? theme.border
-                          : "rgba(15, 23, 42, 0.06)",
-                      backgroundColor: isSelected
-                        ? `${item.color}12`
-                        : theme.backgroundElement,
-                    }}
-                    className="flex-1 rounded-xl border px-3 py-2.5"
-                  >
-                    <View className="flex-row items-center gap-1.5">
-                      <View
-                        style={{ backgroundColor: item.color }}
-                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      />
-                      <Text
-                        maxFontSizeMultiplier={1.12}
-                        numberOfLines={1}
-                        className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
-                      >
-                        {item.label}
-                      </Text>
-                    </View>
-                    <Text
-                      maxFontSizeMultiplier={1.12}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.75}
-                      className="mt-1 text-base font-bold tabular-nums text-text dark:text-text-dark"
-                    >
-                      {formatQuantity(item.value)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+            {/* Selector interactivo 2×2 (Ventas / Mortandad / Traslados / Siembras) con comparativa */}
+            <View className="mb-3 gap-2">
+              {[metricTabs.slice(0, 2), metricTabs.slice(2, 4)].map(
+                (row, rowIndex) => (
+                  <View key={rowIndex} className="flex-row gap-2">
+                    {row.map((item) => {
+                      const isSelected =
+                        selectedMetric === item.key && period !== "today";
+                      const delta = formatDeltaDisplay(
+                        item.deltaPct,
+                        item.key,
+                        theme,
+                      );
+                      const metaParts: string[] = [];
+                      if (item.extraMeta) metaParts.push(item.extraMeta);
+                      if (
+                        typeof item.previousValue === "number" &&
+                        item.previousValue > 0
+                      ) {
+                        metaParts.push(`Ant. ${formatQuantity(item.previousValue)}`);
+                      }
+
+                      return (
+                        <TouchableOpacity
+                          key={item.key}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected }}
+                          activeOpacity={0.75}
+                          onPress={() =>
+                            setMetricChoice({ period, metric: item.key })
+                          }
+                          style={{
+                            borderColor: isSelected
+                              ? item.color
+                              : isDark
+                                ? theme.border
+                                : "rgba(15, 23, 42, 0.08)",
+                            backgroundColor: theme.backgroundElement,
+                          }}
+                          className="min-w-0 flex-1 rounded-xl border px-3 py-2.5"
+                        >
+                          <View className="flex-row items-center justify-between gap-1.5">
+                            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                              <View
+                                style={{ backgroundColor: item.color }}
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              />
+                              <Text
+                                maxFontSizeMultiplier={1.12}
+                                numberOfLines={1}
+                                className="min-w-0 flex-1 text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark"
+                              >
+                                {item.label}
+                              </Text>
+                            </View>
+
+                            {delta && (
+                              <Text
+                                maxFontSizeMultiplier={1.08}
+                                numberOfLines={1}
+                                style={{
+                                  color: delta.color,
+                                  fontVariant: ["tabular-nums"],
+                                }}
+                                className="shrink-0 text-[10px] font-semibold"
+                              >
+                                {delta.text}
+                              </Text>
+                            )}
+                          </View>
+
+                          <Text
+                            maxFontSizeMultiplier={1.12}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.75}
+                            style={{ fontVariant: ["tabular-nums"] }}
+                            className="mt-1 text-base font-bold text-text dark:text-text-dark"
+                          >
+                            {formatQuantity(item.value)}
+                          </Text>
+
+                          {metaParts.length > 0 && (
+                            <Text
+                              maxFontSizeMultiplier={1.08}
+                              numberOfLines={1}
+                              className="mt-0.5 text-[10px] text-textTertiary dark:text-textTertiary-dark"
+                            >
+                              {metaParts.join(" · ")}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ),
+              )}
             </View>
 
             <ActivityChart
@@ -958,39 +1083,24 @@ export default function DashboardScreen() {
                 sales: summary.movements.salesQuantity,
                 mortality: summary.movements.mortalityQuantity,
                 transfers: summary.movements.transfersQuantity,
+                stocked: summary.movements.stockedQuantity,
               }}
             />
 
-            {/* Ciclo de siembras y cosechas del periodo */}
-            <View className="mt-4 flex-row gap-4 border-t border-border/50 pt-3.5 dark:border-border-dark/50">
-              <View className="flex-1">
-                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                  Sembrados
-                </Text>
-                <Text className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark">
-                  {formatQuantity(summary.movements.stockedQuantity)}
-                </Text>
-                <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
-                  {summary.movements.stockedBatchesCount}{" "}
-                  {summary.movements.stockedBatchesCount === 1
-                    ? "siembra"
-                    : "siembras"}
-                </Text>
-              </View>
-
-              <View className="flex-1">
-                <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-                  Cosechados
-                </Text>
-                <Text className="mt-0.5 text-base font-bold tabular-nums text-text dark:text-text-dark">
-                  {summary.movements.harvestedBatchesCount}
-                </Text>
-                <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">
-                  {summary.movements.harvestedBatchesCount === 1
-                    ? "lote cerrado"
-                    : "lotes cerrados"}
-                </Text>
-              </View>
+            {/* Cosechas cerradas en el periodo */}
+            <View className="mt-3.5 flex-row items-center justify-between border-t border-border/50 pt-3 dark:border-border-dark/50">
+              <Text className="text-xs font-medium text-textSecondary dark:text-textSecondary-dark">
+                Cosechas en el periodo
+              </Text>
+              <Text
+                style={{ fontVariant: ["tabular-nums"] }}
+                className="text-xs font-bold text-text dark:text-text-dark"
+              >
+                {summary.movements.harvestedBatchesCount}{" "}
+                {summary.movements.harvestedBatchesCount === 1
+                  ? "lote cerrado"
+                  : "lotes cerrados"}
+              </Text>
             </View>
           </View>
 

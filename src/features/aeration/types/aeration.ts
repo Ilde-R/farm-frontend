@@ -65,7 +65,7 @@ export interface UpdateAerationResponse {
     };
 }
 
-export type AerationReadingPeriod = "today" | "month" | "year" | "all";
+export type AerationReadingPeriod = "today" | "7d" | "month" | "year" | "all";
 
 export interface AerationChartReading {
     date: string;
@@ -74,6 +74,10 @@ export interface AerationChartReading {
     blowerConfigId?: string | null;
     blowerId?: string;
     blowerName?: string | null;
+    minPsi?: number;
+    maxPsi?: number;
+    samplesCount?: number;
+    alertsCount?: number;
 }
 
 export interface ConfigureEspPayload {

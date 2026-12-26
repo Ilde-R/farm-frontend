@@ -1,5 +1,6 @@
 import Text from "@/core/components/ui/text";
 import { useTheme } from "@/core/theme/use-theme";
+import BlowerHistorySheet from "@/features/aeration/components/blower-history-sheet";
 import SaveIntervalPicker from "@/features/aeration/components/save-interval-picker";
 import { SENSOR_MAX_PSI } from "@/features/aeration/constants/aeration.constants";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -10,6 +11,7 @@ import type { AerationChartReading, UpdateAerationPayload } from "../types/aerat
 
 interface BlowerCardProps {
   blowerId: string;
+  blowerConfigId: string;
   name: string;
   psi: number | null;
   isOnline?: boolean;
@@ -148,6 +150,7 @@ function PulsingDot({ color, active }: { color: string; active: boolean }) {
 
 export default memo(function BlowerCard({
   blowerId,
+  blowerConfigId,
   name,
   psi,
   isOnline = false,
@@ -170,6 +173,7 @@ export default memo(function BlowerCard({
   const { width: screenWidth } = useWindowDimensions();
   const isCompactWidth = screenWidth < 360;
   const [selectingSave, setSelectingSave] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
   const hasReading = psi !== null;
   const isAlert = hasReading && (isAlertProp ?? psi <= threshold);
@@ -196,19 +200,39 @@ export default memo(function BlowerCard({
   const chartColor = isAlert ? theme.danger : theme.success;
 
   // Gráfico de tendencia (escala física del sensor: 0 a 5.8 PSI)
-  const trendValues = chartReadings.map((r) => r.psi).filter(Number.isFinite);
-  const trendMin = trendValues.length > 0 ? Math.min(...trendValues) : null;
-  const trendMax = trendValues.length > 0 ? Math.max(...trendValues) : null;
+  const validReadings = chartReadings.filter((r) => Number.isFinite(r.psi));
+  const trendValues = validReadings.map((r) => r.psi);
+  const trendMinValues = validReadings.map((r) =>
+    Number.isFinite(r.minPsi) ? (r.minPsi as number) : r.psi,
+  );
+  const trendMaxValues = validReadings.map((r) =>
+    Number.isFinite(r.maxPsi) ? (r.maxPsi as number) : r.psi,
+  );
+  const trendMin = trendMinValues.length > 0 ? Math.min(...trendMinValues) : null;
+  const trendMax = trendMaxValues.length > 0 ? Math.max(...trendMaxValues) : null;
   const chartMin = 0;
-  const chartMax = Math.max(SENSOR_MAX_PSI, ...trendValues, threshold);
+  const chartMax = Math.max(SENSOR_MAX_PSI, ...trendMaxValues, threshold);
   const range = chartMax - chartMin || 1;
   const thresholdY = 60 - ((threshold - chartMin) / range) * 48;
-  const chartPath = trendValues
-    .map((value, index) => {
-      const x = trendValues.length === 1 ? 55 : (index / (trendValues.length - 1)) * 150;
-      const y = 60 - ((value - chartMin) / range) * 48;
-      return `${index === 0 ? "M" : "L"}${x},${y}`;
-    })
+  const sparkPoints = validReadings.map((reading, index) => {
+    const x =
+      validReadings.length === 1
+        ? 75
+        : (index / (validReadings.length - 1)) * 150;
+    const y = 60 - ((reading.psi - chartMin) / range) * 48;
+    const low = Number.isFinite(reading.minPsi)
+      ? (reading.minPsi as number)
+      : reading.psi;
+    const minY = 60 - ((low - chartMin) / range) * 48;
+    return {
+      x,
+      y,
+      minY,
+      isAlert: reading.isAlert || (reading.alertsCount ?? 0) > 0,
+    };
+  });
+  const chartPath = sparkPoints
+    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`)
     .join(" ");
 
   const wifiMeta = getWifiMeta(wifiRssi, theme);
@@ -340,24 +364,47 @@ export default memo(function BlowerCard({
           )}
         </View>
 
-        <View className="min-w-0 flex-1">
-          <View className="mb-1.5 flex-row items-center justify-between gap-2">
-            <Text
-              maxFontSizeMultiplier={1.15}
-              numberOfLines={1}
-              className="min-w-0 flex-1 text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark"
-            >
-              Tendencia hoy
-            </Text>
-            {trendMin !== null && trendMax !== null && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Ver historial completo de presión de ${name}`}
+          activeOpacity={0.72}
+          onPress={() => setShowHistory(true)}
+          className="min-w-0 flex-1"
+        >
+          <View className="mb-1.5 flex-row items-center justify-between gap-1.5">
+            <View className="min-w-0 flex-1 flex-row items-center gap-0.5">
               <Text
                 maxFontSizeMultiplier={1.15}
                 numberOfLines={1}
-                className="shrink-0 text-[10px] font-medium tabular-nums text-textTertiary dark:text-textTertiary-dark"
+                className="text-[10px] font-medium uppercase tracking-wider text-textSecondary dark:text-textSecondary-dark"
               >
-                {trendMin.toFixed(1)}–{trendMax.toFixed(1)}
+                Hoy
               </Text>
-            )}
+              {trendMin !== null && trendMax !== null && (
+                <Text
+                  maxFontSizeMultiplier={1.12}
+                  numberOfLines={1}
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className="ml-1 text-[10px] font-medium text-textTertiary dark:text-textTertiary-dark"
+                >
+                  {trendMin.toFixed(1)}–{trendMax.toFixed(1)}
+                </Text>
+              )}
+            </View>
+            <View className="shrink-0 flex-row items-center">
+              <Text
+                maxFontSizeMultiplier={1.12}
+                numberOfLines={1}
+                className="text-[10px] font-semibold text-primary dark:text-primary-dark"
+              >
+                Historial
+              </Text>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={13}
+                color={theme.primary}
+              />
+            </View>
           </View>
           {trendValues.length > 0 ? (
             <Svg width="100%" height={76} viewBox="0 0 160 68">
@@ -375,24 +422,37 @@ export default memo(function BlowerCard({
                 opacity={0.7}
               />
               <Path d={chartPath} stroke={chartColor} strokeWidth={2.5} fill="none" />
-              {trendValues.length === 1 && (
+              {sparkPoints.length === 1 && (
                 <Circle
-                  cx={75}
-                  cy={60 - ((trendValues[0] - chartMin) / range) * 48}
+                  cx={sparkPoints[0].x}
+                  cy={sparkPoints[0].y}
                   r={3.5}
                   fill={chartColor}
                 />
               )}
+              {sparkPoints
+                .filter((point) => point.isAlert)
+                .map((point, index) => (
+                  <Circle
+                    key={`spark-alert-${index}`}
+                    cx={point.x}
+                    cy={point.minY}
+                    r={2.8}
+                    fill={theme.danger}
+                    stroke={theme.background}
+                    strokeWidth={1}
+                  />
+                ))}
             </Svg>
           ) : (
             <View className="h-[76px] items-center justify-center">
               <MaterialCommunityIcons name="chart-line" size={20} color={theme.textTertiary} />
               <Text className="mt-1 text-center text-[10px] text-textTertiary dark:text-textTertiary-dark">
-                {chartError ? "Sin datos" : "Sin lecturas"}
+                {chartError ? "Sin datos" : "Toca para ver historial"}
               </Text>
             </View>
           )}
-        </View>
+        </TouchableOpacity>
       </View>
 
       {/* ── Métricas abiertas en 3 columnas (sin cajitas grises) ────────── */}
@@ -478,6 +538,15 @@ export default memo(function BlowerCard({
           </Text>
         </View>
       </View>
+
+      <BlowerHistorySheet
+        visible={showHistory}
+        blowerConfigId={blowerConfigId}
+        blowerName={name}
+        threshold={threshold}
+        initialTodayReadings={chartReadings}
+        onClose={() => setShowHistory(false)}
+      />
 
       <SaveIntervalPicker
         name={name}
