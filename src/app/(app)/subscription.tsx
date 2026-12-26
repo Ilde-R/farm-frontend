@@ -1,9 +1,11 @@
 import ScreenLayout from "@/core/components/layout/ScreenLayout";
+import Button from "@/core/components/ui/button";
 import EmptyState from "@/core/components/ui/empty-state";
 import Skeleton from "@/core/components/ui/skeleton";
 import { useToast } from "@/core/components/ui/toast";
 import { useColorScheme, useTheme } from "@/core/theme/use-theme";
 import { getErrorMessage } from "@/core/utils/errors";
+import { useSession } from "@/features/auth/contexts/AuthContext";
 import { useSubscriptionMe } from "@/features/subscriptions/hooks/use-subscription";
 import type {
   SubscriptionBlockReason,
@@ -11,7 +13,10 @@ import type {
 } from "@/features/subscriptions/types/subscription";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
+
+const SUPPORT_WHATSAPP_E164 = "527714405760";
+const SUPPORT_WHATSAPP_DISPLAY = "771 440 5760";
 
 function formatShortDate(iso?: string | null): string {
   if (!iso) return "--";
@@ -136,10 +141,37 @@ export default function SubscriptionScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
   const toast = useToast();
+  const { user } = useSession();
 
   const { subscription, isLoading, error, fetchSubscription } =
     useSubscriptionMe();
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const needsRenewal = Boolean(
+    subscription &&
+      (!subscription.isAllowed ||
+        subscription.inGracePeriod ||
+        subscription.daysRemaining <= 7),
+  );
+
+  async function handleOpenWhatsApp() {
+    const planLabel = subscription?.plan?.name ?? "Sin plan activo";
+    const accountLine = user?.email ? `\nCuenta: ${user.email}` : "";
+    const intro = needsRenewal
+      ? "Hola, quiero renovar mi suscripción de BioGestión."
+      : "Hola, necesito información o soporte sobre mi plan de BioGestión.";
+    const message = `${intro}${accountLine}\nPlan actual: ${planLabel}`;
+    const url = `https://wa.me/${SUPPORT_WHATSAPP_E164}?text=${encodeURIComponent(message)}`;
+
+    try {
+      await Linking.openURL(url);
+    } catch {
+      toast.show({
+        message: `No se pudo abrir WhatsApp. Escríbenos al ${SUPPORT_WHATSAPP_DISPLAY}.`,
+        type: "error",
+      });
+    }
+  }
 
   async function handleRefresh() {
     setIsRefreshing(true);
@@ -332,7 +364,7 @@ export default function SubscriptionScreen() {
 
           {/* ── Beneficios del plan ── */}
           {subscription.plan && (
-            <View className="border-t border-border/60 pt-5 dark:border-border-dark/60">
+            <View className="mb-6 border-t border-border/60 pt-5 dark:border-border-dark/60">
               <Text className="mb-2 text-sm font-semibold text-text dark:text-text-dark">
                 Incluido en tu plan
               </Text>
@@ -388,6 +420,29 @@ export default function SubscriptionScreen() {
               ))}
             </View>
           )}
+
+          {/* ── Renovación y soporte directo por WhatsApp ── */}
+          <View className="border-t border-border/60 pt-5 dark:border-border-dark/60">
+            <Button
+              title={
+                needsRenewal
+                  ? "Renovar plan por WhatsApp"
+                  : "Contactar soporte por WhatsApp"
+              }
+              variant={needsRenewal ? "primary" : "secondary"}
+              onPress={handleOpenWhatsApp}
+              icon={
+                <MaterialCommunityIcons
+                  name="whatsapp"
+                  size={18}
+                  color={needsRenewal ? theme.primaryForeground : theme.success}
+                />
+              }
+            />
+            <Text className="mt-2.5 text-center text-xs text-textTertiary dark:text-textTertiary-dark">
+              Atención directa · {SUPPORT_WHATSAPP_DISPLAY}
+            </Text>
+          </View>
         </View>
       ) : null}
     </ScreenLayout>
