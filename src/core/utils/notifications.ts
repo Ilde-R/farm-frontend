@@ -123,8 +123,13 @@ export async function unregisterPushToken(): Promise<void> {
   }
 }
 
+export type SensorAlertNotificationType =
+  | "pressure_alert"
+  | "device_offline"
+  | "device_online";
+
 export interface PressureAlertNotificationData {
-  type: "pressure_alert";
+  type: SensorAlertNotificationType;
   blowerId?: string;
   blowerConfigId?: string;
   psi?: number;
@@ -132,10 +137,18 @@ export interface PressureAlertNotificationData {
   isAlert?: boolean;
 }
 
+const SENSOR_NOTIFICATION_TYPES = new Set<string>([
+  "pressure_alert",
+  "device_offline",
+  "device_online",
+]);
+
 function extractPressureAlertData(
   data: Record<string, unknown> | undefined,
 ): PressureAlertNotificationData | null {
-  if (!data || data.type !== "pressure_alert") return null;
+  if (!data || typeof data.type !== "string" || !SENSOR_NOTIFICATION_TYPES.has(data.type)) {
+    return null;
+  }
   return data as unknown as PressureAlertNotificationData;
 }
 

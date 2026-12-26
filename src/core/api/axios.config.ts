@@ -3,7 +3,11 @@ import axios from 'axios';
 import { router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
-import { emitSessionExpired, emitTokenRefreshed } from './session-events';
+import {
+  emitSessionExpired,
+  emitSubscriptionBlocked,
+  emitTokenRefreshed,
+} from './session-events';
 
 export const api = axios.create({
   baseURL: process.env.EXPO_PUBLIC_API_URL,
@@ -12,6 +16,7 @@ export const api = axios.create({
 
 let isRefreshing = false;
 let isAlertVisible = false;
+let isSubscriptionAlertVisible = false;
 let failedQueue: Array<{
   resolve: (token: string) => void;
   reject: (error: any) => void;
@@ -122,6 +127,56 @@ api.interceptors.response.use(
       originalRequest.url?.includes('/auth/refresh') ||
       originalRequest.url?.includes('/auth/forgot-password') ||
       originalRequest.url?.includes('/auth/reset-password');
+
+    if (
+      error.response?.status === 402 &&
+      !originalRequest.url?.includes('/subscriptions/me')
+    ) {
+      const code =
+        typeof error.response?.data?.code === 'string'
+          ? error.response.data.code
+          : undefined;
+      const rawMessage = error.response?.data?.message;
+      const message = Array.isArray(rawMessage)
+        ? rawMessage.join('\n')
+        : typeof rawMessage === 'string'
+          ? rawMessage
+          : 'Tu suscripción requiere atención para continuar.';
+
+      emitSubscriptionBlocked({ code, message });
+
+      if (!isSubscriptionAlertVisible) {
+        isSubscriptionAlertVisible = true;
+        Alert.alert(
+          'Suscripción requerida',
+          message,
+          [
+            {
+              text: 'Cerrar',
+              style: 'cancel',
+              onPress: () => {
+                isSubscriptionAlertVisible = false;
+              },
+            },
+            {
+              text: 'Ver mi plan',
+              onPress: () => {
+                isSubscriptionAlertVisible = false;
+                router.push('/(app)/subscription');
+              },
+            },
+          ],
+          {
+            cancelable: true,
+            onDismiss: () => {
+              isSubscriptionAlertVisible = false;
+            },
+          },
+        );
+      }
+
+      return Promise.reject(error);
+    }
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthRoute) {
       originalRequest._retry = true;

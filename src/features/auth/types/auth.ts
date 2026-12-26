@@ -17,7 +17,7 @@ export interface RegisterPayload {
 
 
 export interface LoginPayload {
-  username: string;
+  username?: string;
   email: string;
   password: string;
 }

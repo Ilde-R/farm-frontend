@@ -12,3 +12,10 @@ export interface UpdateProfilePayload {
     username: string
     email: string
 }
+
+export interface DeleteProfileResponse {
+    data: {
+        message: string
+        deletedUserId: string
+    }
+}

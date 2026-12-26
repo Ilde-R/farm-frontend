@@ -1,4 +1,5 @@
 import Button from "@/core/components/ui/button";
+import KeyboardModalSheet from "@/core/components/ui/keyboard-modal-sheet";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
 import { useTheme } from "@/core/theme/use-theme";
@@ -9,14 +10,9 @@ import { TankStatus } from "@/features/tanks/types/tank";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useMemo, useState } from "react";
 import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
+  ScrollView,
   Text,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 
@@ -135,27 +131,21 @@ export default function CreateTankModal({ visible, onClose }: CreateTankModalPro
   }
 
   return (
-    <Modal
+    <KeyboardModalSheet
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={loading ? undefined : onClose}
+      dismissable={!loading}
+      onRequestClose={onClose}
+      contentClassName="px-6"
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
-      >
-        <View className="flex-1 justify-end bg-black/50">
-          <Pressable
-            className="absolute inset-0"
-            onPress={loading ? undefined : onClose}
-          />
+      <View className="mb-4 items-center">
+        <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
+      </View>
 
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-            <View className="rounded-t-3xl bg-backgroundElement px-6 pb-8 pt-3 dark:bg-backgroundElement-dark">
-              <View className="mb-4 items-center">
-                <View className="h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
-              </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
 
               <View className="mb-5 flex-row items-center justify-between">
                 <View>
@@ -257,10 +247,7 @@ export default function CreateTankModal({ visible, onClose }: CreateTankModalPro
                   className="flex-1"
                 />
               </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalSheet>
   );
 }

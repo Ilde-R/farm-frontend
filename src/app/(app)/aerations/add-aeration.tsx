@@ -9,7 +9,10 @@ import {
   configureEsp32Service,
   createAerationDeviceService,
 } from "@/features/aeration/services/aeration.service";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
+import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
@@ -49,6 +52,7 @@ function generateBlowerId(name: string, existingIds: Set<string>): string {
 export default function AddAerationScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { devices, refreshDevices } = useSocket();
 
   const existingBlowerIds = useMemo(
@@ -109,6 +113,9 @@ export default function AddAerationScreen() {
         blowerName: trimmedName,
       });
       setDeviceKey(response.deviceKey);
+      void refreshDevices();
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
       setStep("instructions");
     } catch (e) {
       setRetryFrom("provisioning");
@@ -128,6 +135,8 @@ export default function AddAerationScreen() {
         deviceKey,
       });
       void refreshDevices();
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
       setStep("done");
     } catch (e) {
       setRetryFrom("sending");

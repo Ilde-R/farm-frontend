@@ -1,3 +1,4 @@
+import KeyboardModalSheet from "@/core/components/ui/keyboard-modal-sheet";
 import TextField from "@/core/components/ui/text-field";
 import ThresholdSlider from "@/core/components/ui/threshold-slider";
 import {
@@ -9,14 +10,9 @@ import {
 import { useState } from "react";
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 
@@ -33,9 +29,12 @@ interface SaveIntervalPickerProps {
   visible: boolean;
   currentValue: number;
   onSelect: (value: number) => void;
+  onRename?: (name: string) => void;
   onSetThreshold?: (threshold: number) => void;
   onClose: () => void;
 }
+
+const MAX_BLOWER_NAME_LENGTH = 100;
 
 export default function SaveIntervalPicker({
   name,
@@ -43,6 +42,7 @@ export default function SaveIntervalPicker({
   visible,
   currentValue,
   onSelect,
+  onRename,
   onSetThreshold,
   onClose,
 }: SaveIntervalPickerProps) {
@@ -50,6 +50,8 @@ export default function SaveIntervalPicker({
   const [customMode, setCustomMode] = useState(false);
   const [customInput, setCustomInput] = useState("");
   const [customError, setCustomError] = useState("");
+  const [editingName, setEditingName] = useState(name);
+  const [nameError, setNameError] = useState("");
   const [editingThreshold, setEditingThreshold] = useState(() =>
     Math.min(Math.max(threshold, THRESHOLD_MIN_PSI), THRESHOLD_MAX_PSI),
   );
@@ -57,6 +59,8 @@ export default function SaveIntervalPicker({
   if (prevVisible !== visible) {
     setPrevVisible(visible);
     if (visible) {
+      setEditingName(name);
+      setNameError("");
       setEditingThreshold(
         Math.min(Math.max(threshold, THRESHOLD_MIN_PSI), THRESHOLD_MAX_PSI),
       );
@@ -94,8 +98,29 @@ export default function SaveIntervalPicker({
     setCustomMode(false);
     setCustomInput("");
     setCustomError("");
+    setNameError("");
     onClose();
   }
+
+  function handleSaveName() {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setNameError("El nombre no puede estar vacío.");
+      return;
+    }
+    if (trimmed.length > MAX_BLOWER_NAME_LENGTH) {
+      setNameError(`Máximo ${MAX_BLOWER_NAME_LENGTH} caracteres.`);
+      return;
+    }
+    setNameError("");
+    if (trimmed !== name.trim()) {
+      onRename?.(trimmed);
+    }
+    Keyboard.dismiss();
+    onClose();
+  }
+
+  const hasNameChanged = editingName.trim() !== name.trim();
 
   function handleThresholdComplete(value: number) {
     onSetThreshold?.(value);
@@ -103,32 +128,56 @@ export default function SaveIntervalPicker({
   }
 
   return (
-    <Modal
+    <KeyboardModalSheet
       visible={visible}
-      transparent
-      animationType="fade"
       onRequestClose={handleClose}
+      contentClassName="px-6"
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
-        <View className="flex-1 justify-end bg-black/50">
-          {/* Fondo clickeable para cerrar */}
-          <Pressable className="absolute inset-0" onPress={handleClose} />
-
-          {/* Contenido del modal (sin Pressable envolviendo) */}
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-            <View className="max-h-[90%] overflow-hidden rounded-t-3xl bg-backgroundElement px-6 pb-8 pt-6 dark:bg-backgroundElement-dark">
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
                 <View className="mb-5 items-center">
+                  <View className="mb-3 h-1 w-10 rounded-full bg-border dark:bg-border-dark" />
                   <Text className="text-lg font-bold text-text dark:text-text-dark">
                     {name}
                   </Text>
                 </View>
+
+                {onRename && (
+                  <>
+                    <TextField
+                      label="Nombre del soplador"
+                      placeholder="Ej. Soplador principal"
+                      value={editingName}
+                      error={nameError || undefined}
+                      maxLength={MAX_BLOWER_NAME_LENGTH}
+                      onChangeText={(value) => {
+                        setEditingName(value);
+                        if (nameError) setNameError("");
+                      }}
+                      returnKeyType="done"
+                      onSubmitEditing={handleSaveName}
+                      rightAdornment={
+                        hasNameChanged ? (
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel="Guardar nuevo nombre"
+                            activeOpacity={0.75}
+                            onPress={handleSaveName}
+                            className="mr-2 rounded-lg bg-primary/12 px-3 py-1.5 dark:bg-primary-dark/15"
+                          >
+                            <Text className="text-xs font-semibold text-primary dark:text-primary-dark">
+                              Guardar
+                            </Text>
+                          </TouchableOpacity>
+                        ) : undefined
+                      }
+                    />
+                    <View className="my-5 border-t border-border dark:border-border-dark" />
+                  </>
+                )}
 
                 <Text className="mb-3 text-center text-sm text-textSecondary dark:text-textSecondary-dark">
                   Intervalo de guardado (60 s – 3 h)
@@ -238,11 +287,7 @@ export default function SaveIntervalPicker({
                     </Text>
                   </View>
                 </View>
-              </ScrollView>
-            </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </KeyboardModalSheet>
   );
 }

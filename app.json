@@ -19,6 +19,7 @@
     "android": {
       "versionCode": 1,
       "usesCleartextTraffic": true,
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.ilderios.farm",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",

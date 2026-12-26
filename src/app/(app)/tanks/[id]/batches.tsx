@@ -42,6 +42,7 @@ interface BatchRowProps {
   batch: Batch;
   isFirst: boolean;
   harvestingId: string | null;
+  onOpenReport: (batch: Batch) => void;
   onHarvest: (batch: Batch) => void;
 }
 
@@ -49,6 +50,7 @@ const BatchRow = memo(function BatchRow({
   batch,
   isFirst,
   harvestingId,
+  onOpenReport,
   onHarvest,
 }: BatchRowProps) {
   const theme = useTheme();
@@ -57,14 +59,8 @@ const BatchRow = memo(function BatchRow({
   const statusColor = isActive ? theme.success : theme.textTertiary;
 
   const survivalRate =
-    batch.initialQuantity > 0
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            Math.round((batch.currentQuantity / batch.initialQuantity) * 100),
-          ),
-        )
+    typeof batch.survivalRate === "number" && Number.isFinite(batch.survivalRate)
+      ? Math.min(100, Math.max(0, Math.round(batch.survivalRate)))
       : null;
 
   const filledCount =
@@ -72,7 +68,11 @@ const BatchRow = memo(function BatchRow({
       ? Math.round((survivalRate / 100) * BATCH_METER_SEGMENTS)
       : 0;
   const meterColor =
-    survivalRate != null && survivalRate < 80 ? theme.warning : theme.success;
+    survivalRate != null && survivalRate < 60
+      ? theme.danger
+      : survivalRate != null && survivalRate < 80
+        ? theme.warning
+        : theme.success;
 
   return (
     <View
@@ -80,88 +80,123 @@ const BatchRow = memo(function BatchRow({
         isFirst ? "" : "border-t border-border/60 dark:border-border-dark/60"
       }`}
     >
-      {/* Fila superior: fecha de siembra + estado minimalista */}
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="min-w-0 flex-1">
-          <Text
-            numberOfLines={1}
-            className="text-sm font-semibold text-text dark:text-text-dark"
-          >
-            Siembra · {formatDate(batch.stockingDate)}
-          </Text>
-          <Text
-            numberOfLines={1}
-            className="mt-0.5 text-xs text-textSecondary dark:text-textSecondary-dark"
-          >
-            {getBatchMeta(batch)}
-          </Text>
-        </View>
-
-        <View className="flex-row items-center gap-1.5 pt-0.5">
-          <View
-            style={{ backgroundColor: statusColor }}
-            className="h-1.5 w-1.5 rounded-full"
-          />
-          <Text
-            style={{ color: statusColor }}
-            className="text-xs font-semibold"
-          >
-            {statusLabel}
-          </Text>
-        </View>
-      </View>
-
-      {/* Métricas inline sin cajas anidadas */}
-      <View className="mt-3.5 flex-row gap-6">
-        <View>
-          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
-            Inicial
-          </Text>
-          <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
-            {formatQuantity(batch.initialQuantity)}
-          </Text>
-        </View>
-
-        <View>
-          <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
-            Actual
-          </Text>
-          <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
-            {formatQuantity(batch.currentQuantity)}
-          </Text>
-        </View>
-      </View>
-
-      {/* Barra segmentada de supervivencia */}
-      {survivalRate != null && (
-        <View className="mt-3">
-          <View className="mb-1.5 flex-row items-center justify-between">
-            <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
-              Supervivencia
+      {/* Contenido tocable para abrir el reporte completo del lote */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ver reporte del lote del ${formatDate(batch.stockingDate)}`}
+        onPress={() => onOpenReport(batch)}
+        className="active:opacity-75"
+      >
+        {/* Fila superior: fecha de siembra + estado minimalista */}
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text
+              numberOfLines={1}
+              className="text-sm font-semibold text-text dark:text-text-dark"
+            >
+              Siembra · {formatDate(batch.stockingDate)}
             </Text>
             <Text
-              style={{ color: survivalRate < 80 ? theme.warning : theme.text }}
-              className="text-[11px] font-semibold tabular-nums"
+              numberOfLines={1}
+              className="mt-0.5 text-xs text-textSecondary dark:text-textSecondary-dark"
             >
-              {survivalRate}%
+              {getBatchMeta(batch)}
             </Text>
           </View>
-          <View className="flex-row items-center gap-[3px]">
-            {Array.from({ length: BATCH_METER_SEGMENTS }, (_, index) => (
-              <View
-                key={index}
-                style={{
-                  height: 10,
-                  borderRadius: 2,
-                  backgroundColor:
-                    index < filledCount ? meterColor : theme.backgroundSelected,
-                }}
-                className="flex-1"
-              />
-            ))}
+
+          <View className="flex-row items-center gap-1 pt-0.5">
+            <View
+              style={{ backgroundColor: statusColor }}
+              className="h-1.5 w-1.5 rounded-full"
+            />
+            <Text
+              style={{ color: statusColor }}
+              className="text-xs font-semibold"
+            >
+              {statusLabel}
+            </Text>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={16}
+              color={theme.textTertiary}
+            />
           </View>
         </View>
-      )}
+
+        {/* Métricas inline sin cajas anidadas */}
+        <View className="mt-3.5 flex-row gap-6">
+          <View>
+            <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+              Inicial
+            </Text>
+            <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
+              {formatQuantity(batch.initialQuantity)}
+            </Text>
+          </View>
+
+          <View>
+            <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+              Actual
+            </Text>
+            <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
+              {formatQuantity(batch.currentQuantity)}
+            </Text>
+          </View>
+
+          {typeof batch.totalMortality === "number" && (
+            <View>
+              <Text className="text-[10px] font-medium uppercase tracking-wider text-textTertiary dark:text-textTertiary-dark">
+                Bajas
+              </Text>
+              <Text className="mt-0.5 text-lg font-bold tabular-nums text-text dark:text-text-dark">
+                {formatQuantity(batch.totalMortality)}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Barra segmentada de supervivencia */}
+        {survivalRate != null && (
+          <View className="mt-3">
+            <View className="mb-1.5 flex-row items-center justify-between">
+              <Text className="text-[11px] font-medium text-textSecondary dark:text-textSecondary-dark">
+                Supervivencia
+              </Text>
+              <Text
+                style={{ color: survivalRate < 80 ? meterColor : theme.text }}
+                className="text-[11px] font-semibold tabular-nums"
+              >
+                {survivalRate}%
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-[3px]">
+              {Array.from({ length: BATCH_METER_SEGMENTS }, (_, index) => (
+                <View
+                  key={index}
+                  style={{
+                    height: 10,
+                    borderRadius: 2,
+                    backgroundColor:
+                      index < filledCount ? meterColor : theme.backgroundSelected,
+                  }}
+                  className="flex-1"
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        <View className="mt-2.5 flex-row items-center gap-0.5">
+          <Text className="text-xs font-medium text-primary dark:text-primary-dark">
+            Ver reporte del ciclo
+          </Text>
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={15}
+            color={theme.primary}
+          />
+        </View>
+      </Pressable>
 
       {isActive && (
         <Button
@@ -221,6 +256,16 @@ export default function TankBatchesScreen() {
     });
   }
 
+  const handleOpenReport = useCallback(
+    (batch: Batch) => {
+      router.push({
+        pathname: "/batches/[batchId]/report",
+        params: { batchId: batch.id },
+      });
+    },
+    [router],
+  );
+
   const handleHarvest = useCallback(
     (batch: Batch) => {
       Alert.alert(
@@ -235,7 +280,10 @@ export default function TankBatchesScreen() {
               setHarvestingId(batch.id);
               try {
                 await harvestBatch(batch.id);
-                toast.show({ message: "Lote cosechado.", type: "success" });
+                router.push({
+                  pathname: "/batches/[batchId]/report",
+                  params: { batchId: batch.id, justHarvested: "1" },
+                });
               } catch (error) {
                 toast.show({
                   message: getErrorMessage(error, "No se pudo cosechar el lote."),
@@ -249,7 +297,7 @@ export default function TankBatchesScreen() {
         ],
       );
     },
-    [harvestBatch, toast],
+    [harvestBatch, router, toast],
   );
 
   const tankBatches = batches
@@ -361,6 +409,7 @@ export default function TankBatchesScreen() {
               batch={batch}
               isFirst={index === 0}
               harvestingId={harvestingId}
+              onOpenReport={handleOpenReport}
               onHarvest={handleHarvest}
             />
           ))}

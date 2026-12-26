@@ -16,7 +16,9 @@ import type {
   UpdateAerationPayload,
 } from "@/features/aeration/types/aeration";
 import { useSession } from "@/features/auth/contexts/AuthContext";
-import { useQuery } from "@tanstack/react-query";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
+import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -80,6 +82,7 @@ function BlowerCardSkeleton({ isFirst = false }: { isFirst?: boolean }) {
 
 export default function SensorsScreen() {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const { token } = useSession();
 
   const {
@@ -179,6 +182,10 @@ export default function SensorsScreen() {
       try {
         const savedConfig = await updateAerationConfigService(blowerId, updates);
         applyDeviceConfig(blowerId, savedConfig);
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+        if (updates.name !== undefined) {
+          toast.show({ message: "Nombre del soplador actualizado.", type: "success" });
+        }
       } catch (error) {
         toast.show({
           message: getErrorMessage(error, "No se pudo guardar la configuración."),
@@ -186,7 +193,7 @@ export default function SensorsScreen() {
         });
       }
     },
-    [token, applyDeviceConfig, toast],
+    [token, applyDeviceConfig, queryClient, toast],
   );
 
   const handleSetThreshold = useCallback(
@@ -202,6 +209,8 @@ export default function SensorsScreen() {
       try {
         await deleteAerationDeviceService(blowerId);
         await refreshDevices();
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+        void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
         toast.show({ message: "Dispositivo eliminado.", type: "success" });
       } catch (error) {
         toast.show({
@@ -210,7 +219,7 @@ export default function SensorsScreen() {
         });
       }
     },
-    [token, refreshDevices, toast],
+    [token, refreshDevices, queryClient, toast],
   );
 
   const showSkeleton = !devicesLoaded || (devicesLoading && blowers.length === 0);

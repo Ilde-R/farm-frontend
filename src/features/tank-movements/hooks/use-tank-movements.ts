@@ -1,6 +1,7 @@
 import { getErrorMessage } from "@/core/utils/errors";
 import { useSession } from "@/features/auth/contexts/AuthContext";
 import { batchKeys } from "@/features/batches/hooks/use-batches";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { tankKeys } from "@/features/tanks/hooks/use-tanks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -64,6 +65,7 @@ export function useCreateTankMovementTransfer() {
         queryClient.invalidateQueries({ queryKey: tankMovementKeys.all }),
         queryClient.invalidateQueries({ queryKey: batchKeys.all }),
         queryClient.invalidateQueries({ queryKey: tankKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
       ]);
     },
   });
@@ -80,6 +82,7 @@ export function useCreateTankMovementOutflows() {
         queryClient.invalidateQueries({ queryKey: tankMovementKeys.all }),
         queryClient.invalidateQueries({ queryKey: batchKeys.all }),
         queryClient.invalidateQueries({ queryKey: tankKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
       ]);
     },
   });

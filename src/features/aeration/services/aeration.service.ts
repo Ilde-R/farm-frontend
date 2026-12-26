@@ -73,7 +73,7 @@ export async function updateAerationConfigService(
 ): Promise<UpdateAerationResponse['data']> {
   try {
     const response = await api.patch<UpdateAerationResponse>(
-      `/aerations/blowers/${blowerId}/config`, 
+      `/aerations/blowers/${encodeURIComponent(blowerId)}/config`,
       data
     );
     return response.data.data;
@@ -84,7 +84,7 @@ export async function updateAerationConfigService(
 
 export async function deleteAerationDeviceService(blowerId: string): Promise<void> {
   try {
-    await api.delete(`/aerations/blowers/${blowerId}`);
+    await api.delete(`/aerations/blowers/${encodeURIComponent(blowerId)}`);
   } catch (error) {
     handleApiError(error, "Error al eliminar el equipo");
   }

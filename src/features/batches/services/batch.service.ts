@@ -1,6 +1,12 @@
 import { api } from "@/core/api/axios.config";
 import { handleApiError } from "@/core/api/errors";
-import { Batch, CreateBatchPayload, GetBatchResponse } from "../types/batch";
+import {
+    Batch,
+    BatchReport,
+    CreateBatchPayload,
+    GetBatchReportResponse,
+    GetBatchResponse,
+} from "../types/batch";
 
 export async function createBatchService(data: CreateBatchPayload): Promise<Batch> {
     try {
@@ -38,5 +44,14 @@ export async function harvestBatchService(batchId: string) {
         await api.post(`/batches/${batchId}/harvest`)
     } catch (error)  {
         handleApiError(error, 'Error al cosechar el lote')
+    }
+}
+
+export async function getBatchReportService(batchId: string): Promise<BatchReport> {
+    try {
+        const response = await api.get<GetBatchReportResponse>(`/batches/${batchId}/report`);
+        return response.data.data;
+    } catch (error) {
+        handleApiError(error, 'Error al obtener el reporte del lote');
     }
 }

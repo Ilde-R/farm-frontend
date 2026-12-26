@@ -222,7 +222,7 @@ export default function TanksScreen() {
                 tankNumber={tank.tankNumber}
                 tankStatus={tank.tankStatus}
                 currentQuantity={batch?.currentQuantity}
-                initialQuantity={batch?.initialQuantity}
+                survivalRate={batch?.survivalRate}
                 stockingDate={batch?.stockingDate}
                 onPress={() => openTank(tank.id)}
                 onQuickSow={() => openTank(tank.id, "sowing")}

@@ -9,5 +9,5 @@ export default function Index() {
     return <View className="flex-1 bg-background dark:bg-background-dark" />;
   }
 
-  return <Redirect href={token ? "/(app)/(tabs)/sensors" : "/(auth)/login"} />;
+  return <Redirect href={token ? "/(app)/(tabs)/dashboard" : "/(auth)/login"} />;
 }

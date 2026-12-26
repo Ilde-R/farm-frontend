@@ -11,10 +11,20 @@ export async function createTankService(data: CreateTankPayload): Promise<Tank> 
   }
 }
 
-export async function getTanksService(): Promise <GetTankResponse> {
+export interface GetTanksParams {
+  page?: number;
+  limit?: number;
+}
+
+export async function getTanksService(
+  params: GetTanksParams = {},
+): Promise<GetTankResponse> {
+  const { page = 1, limit = 100 } = params;
   try {
-    const response = await api.get('/tanks');
-    return response.data
+    const response = await api.get('/tanks', {
+      params: { page, limit },
+    });
+    return response.data;
   } catch (error) {
     handleApiError(error, 'Error al obtener los tanques');
   }

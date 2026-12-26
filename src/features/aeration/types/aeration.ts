@@ -40,6 +40,7 @@ export interface CreateAerationResponse {
 }
 
 export interface UpdateAerationPayload {
+    name?: string;
     currentThreshold?: number;
     saveIntervalSeconds?: number;
     scaleFactor?: number;

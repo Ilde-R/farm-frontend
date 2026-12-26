@@ -28,6 +28,7 @@ export interface LivePressureReading extends PressureReading {
 interface SocketContextType {
   latestReadings: Map<string, LivePressureReading>;
   onlineDevices: Set<string>;
+  offlineDevices: Set<string>;
   thresholds: Map<string, number>;
   devices: Aeration[];
   devicesLoading: boolean;
@@ -57,6 +58,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
     () => new Map<string, LivePressureReading>(),
   );
   const [onlineDevices, setOnlineDevices] = useState(() => new Set<string>());
+  const [offlineDevices, setOfflineDevices] = useState(() => new Set<string>());
   const [thresholds, setThresholds] = useState(() => new Map<string, number>());
   const [devices, setDevices] = useState<Aeration[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(Boolean(token));
@@ -69,6 +71,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
     if (!token) {
       setLatestReadings(new Map());
       setOnlineDevices(new Set());
+      setOfflineDevices(new Set());
       setThresholds(new Map());
       setDevices([]);
       setDevicesError(null);
@@ -174,6 +177,13 @@ export function SocketProvider({ children }: PropsWithChildren) {
         return next;
       });
 
+      setOfflineDevices((prev) => {
+        if (!prev.has(data.blowerId)) return prev;
+        const next = new Set(prev);
+        next.delete(data.blowerId);
+        return next;
+      });
+
       if (
         typeof data.currentThreshold === "number" &&
         Number.isFinite(data.currentThreshold)
@@ -195,6 +205,12 @@ export function SocketProvider({ children }: PropsWithChildren) {
         next.add(data.blowerId);
         return next;
       });
+      setOfflineDevices((prev) => {
+        if (!prev.has(data.blowerId)) return prev;
+        const next = new Set(prev);
+        next.delete(data.blowerId);
+        return next;
+      });
     }
 
     function onDeviceOffline(data: DeviceOfflineEvent) {
@@ -202,6 +218,12 @@ export function SocketProvider({ children }: PropsWithChildren) {
         if (!prev.has(data.blowerId)) return prev;
         const next = new Set(prev);
         next.delete(data.blowerId);
+        return next;
+      });
+      setOfflineDevices((prev) => {
+        if (prev.has(data.blowerId)) return prev;
+        const next = new Set(prev);
+        next.add(data.blowerId);
         return next;
       });
       setLatestReadings((prev) => {
@@ -255,6 +277,7 @@ export function SocketProvider({ children }: PropsWithChildren) {
       value={{
         latestReadings,
         onlineDevices,
+        offlineDevices,
         thresholds,
         devices,
         devicesLoading,

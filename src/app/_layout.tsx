@@ -1,4 +1,5 @@
 import { queryClient } from "@/core/api/query-client";
+import { onSubscriptionBlocked } from "@/core/api/session-events";
 import { ErrorBoundary } from "@/core/components/error-boundary";
 import { SplashScreenController } from "@/core/components/splash-screen-controller";
 import { ToastProvider } from "@/core/components/ui/toast";
@@ -9,6 +10,8 @@ import {
 } from "@/core/utils/notifications";
 import { SocketProvider } from "@/features/aeration/contexts/AerationSocketContext";
 import { SessionProvider, useSession } from "@/features/auth/contexts/AuthContext";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
+import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Inter_400Regular,
@@ -55,6 +58,14 @@ function RootNavigator() {
     if (!token) return;
     return subscribeToPressureAlertResponses(() => {
       router.push("/(app)/(tabs)/sensors");
+    });
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    return onSubscriptionBlocked(() => {
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.me() });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     });
   }, [token]);
 

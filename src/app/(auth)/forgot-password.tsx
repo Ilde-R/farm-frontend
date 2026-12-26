@@ -2,6 +2,7 @@ import ScreenLayout from "@/core/components/layout/ScreenLayout";
 import Button from "@/core/components/ui/button";
 import TextField from "@/core/components/ui/text-field";
 import { useToast } from "@/core/components/ui/toast";
+import { useKeyboardHeight } from "@/core/hooks/use-keyboard-height";
 import { useTheme } from "@/core/theme/use-theme";
 import { cn } from "@/core/utils/cn";
 import { getErrorMessage } from "@/core/utils/errors";
@@ -14,8 +15,6 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -32,6 +31,7 @@ export default function ForgotPasswordScreen() {
   const params = useLocalSearchParams<{ email?: string }>();
   const theme = useTheme();
   const toast = useToast();
+  const keyboardHeight = useKeyboardHeight();
 
   const [step, setStep] = useState<RecoveryStep>("email");
   const [email, setEmail] = useState(params.email ?? "");
@@ -203,10 +203,7 @@ export default function ForgotPasswordScreen() {
 
   return (
     <ScreenLayout isScrollable={false}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
-      >
+      <View className="flex-1">
         <View className="flex-row items-center pt-1">
           <TouchableOpacity
             accessibilityRole="button"
@@ -227,7 +224,12 @@ export default function ForgotPasswordScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingBottom: 32 }}
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingBottom: 32 + keyboardHeight,
+          }}
         >
           <View className="px-1">
             <View className="items-center">
@@ -448,7 +450,7 @@ export default function ForgotPasswordScreen() {
             )}
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </ScreenLayout>
   );
 }

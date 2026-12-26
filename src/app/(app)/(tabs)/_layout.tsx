@@ -161,6 +161,20 @@ export default function TabsLayout() {
         }}
       >
         <Tabs.Screen
+          name="dashboard"
+          options={{
+            title: "Inicio",
+            tabBarIcon: ({ focused }) => (
+              <TabBarIconPill
+                name={focused ? "view-dashboard" : "view-dashboard-outline"}
+                color={focused ? theme.primary : theme.textSecondary}
+                focused={focused}
+                activeBg={activePillBg}
+              />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="sensors"
           options={{
             title: "Sensores",

@@ -91,8 +91,8 @@ export function computeTankKpis(tanks: Tank[]): TankKpis {
       active += 1;
       if (
         batch &&
-        batch.initialQuantity > 0 &&
-        Math.round((batch.currentQuantity / batch.initialQuantity) * 100) < 80
+        typeof batch.survivalRate === "number" &&
+        batch.survivalRate < 80
       ) {
         lowSurvival += 1;
       }

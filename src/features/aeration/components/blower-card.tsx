@@ -421,6 +421,13 @@ export default memo(function BlowerCard({
         onSelect={(value) => {
           onSaveConfig?.(blowerId, { saveIntervalSeconds: value });
         }}
+        onRename={
+          onSaveConfig
+            ? (nextName) => {
+                onSaveConfig(blowerId, { name: nextName });
+              }
+            : undefined
+        }
         onSetThreshold={(value) => onSetThreshold(blowerId, value)}
         onClose={() => setSelectingSave(false)}
       />

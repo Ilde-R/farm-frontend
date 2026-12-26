@@ -8,15 +8,21 @@ import {
   LoginPayload,
   RegisterPayload
 } from "@/features/auth/types/auth";
-import { updateProfile } from "@/features/users/services/user.service";
+import {
+  deleteProfileService,
+  getProfileService,
+  updateProfile,
+} from "@/features/users/services/user.service";
 import { UpdateProfilePayload, User } from "@/features/users/types/users";
-import { createContext, use, useEffect, useRef, type PropsWithChildren } from "react";
+import { createContext, use, useCallback, useEffect, useRef, type PropsWithChildren } from "react";
 
 interface AuthContextType {
   signIn: (data: RegisterPayload) => Promise<void>;
   login: (data: LoginPayload) => Promise<void>;
   signOut: () => Promise<void>;
   updateUser: (data: UpdateProfilePayload) => Promise<void>;
+  refreshUser: () => Promise<User | null>;
+  deleteAccount: () => Promise<void>;
   token: string | null;
   user: User | null;
   isLoading: boolean;
@@ -70,6 +76,29 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
     void registerPushToken();
   }, [token]);
+
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    if (!token) return null;
+    try {
+      const freshUser = await getProfileService();
+      setUser(JSON.stringify(freshUser));
+      return freshUser;
+    } catch (error) {
+      logger.warn("No se pudo sincronizar el perfil del usuario:", error);
+      return null;
+    }
+  }, [token, setUser]);
+
+  const deleteAccount = useCallback(async (): Promise<void> => {
+    if (!token) return;
+    await unregisterPushToken();
+    await deleteProfileService();
+    pushTokenRegisteredRef.current = false;
+    setToken(null);
+    setUser(null);
+    setRefreshToken(null);
+    queryClient.clear();
+  }, [token, setToken, setUser, setRefreshToken]);
 
   return (
     <AuthContext.Provider
@@ -137,6 +166,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
             throw error;
           }
         },
+        refreshUser,
+        deleteAccount,
         token,
         user,
         isLoading,

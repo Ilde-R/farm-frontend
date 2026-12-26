@@ -10,6 +10,8 @@ export interface TankActiveBatch {
   initialQuantity: number;
   currentQuantity: number;
   batchesStatus: 'isActive' | string;
+  survivalRate?: number;
+  totalMortality?: number;
 }
 
 export interface Tank {

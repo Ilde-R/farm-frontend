@@ -11,7 +11,7 @@ type TankCardProps = {
   tankNumber: number;
   tankStatus?: TankStatus | string;
   currentQuantity?: number;
-  initialQuantity?: number;
+  survivalRate?: number | null;
   stockingDate?: string;
   onPress?: () => void;
   onQuickSow?: () => void;
@@ -78,7 +78,7 @@ export default memo(function TankCard({
   tankNumber,
   tankStatus = TankStatus.ACTIVE,
   currentQuantity,
-  initialQuantity,
+  survivalRate: survivalRateProp,
   stockingDate,
   onPress,
   onQuickSow,
@@ -106,10 +106,10 @@ export default memo(function TankCard({
       ? "Mant."
       : "Vacío";
 
-  // Tasa de supervivencia
+  // Supervivencia real enviada por el backend (basada en mortandad, no en ventas/traslados)
   const survivalRate =
-    isActive && currentQuantity != null && initialQuantity != null && initialQuantity > 0
-      ? Math.min(100, Math.max(0, Math.round((currentQuantity / initialQuantity) * 100)))
+    isActive && typeof survivalRateProp === "number" && Number.isFinite(survivalRateProp)
+      ? Math.min(100, Math.max(0, Math.round(survivalRateProp)))
       : null;
 
   const statusColor = isActive
@@ -224,7 +224,11 @@ export default memo(function TankCard({
 
   // ── Modo Minimalista (Index de Tanques) ───────────────────────────────────────
   const meterColor =
-    survivalRate !== null && survivalRate < 80 ? theme.warning : theme.success;
+    survivalRate !== null && survivalRate < 60
+      ? theme.danger
+      : survivalRate !== null && survivalRate < 80
+        ? theme.warning
+        : theme.success;
 
   return (
     <TouchableOpacity
@@ -314,7 +318,7 @@ export default memo(function TankCard({
             percent={survivalRate}
             activeColor={meterColor}
             inactiveColor={theme.backgroundSelected}
-            percentColor={survivalRate < 80 ? theme.warning : theme.text}
+            percentColor={survivalRate < 80 ? meterColor : theme.text}
           />
         ) : (
           <Text className="text-[11px] text-textTertiary dark:text-textTertiary-dark">

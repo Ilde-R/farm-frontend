@@ -35,6 +35,8 @@ type MovementFormProps = {
   maxQuantity?: number;
   /** Cuando se renderiza dentro de un Bottom Sheet, omite la card exterior. */
   embedded?: boolean;
+  /** Callback al enfocar el campo de notas para desplazar el scroll sobre el teclado. */
+  onNotesFocus?: () => void;
   onSave: (movementData: MovementData) => void | Promise<void>;
 };
 
@@ -54,12 +56,20 @@ const SALE_SUGGESTIONS = [
   "Venta de pie de cría",
 ];
 
+const TRANSFER_SUGGESTIONS = [
+  "Desdoble por densidad",
+  "Clasificación por talla",
+  "Refuerzo de tanque",
+  "Limpieza de estanque",
+];
+
 export default function MovementForm({
   formType,
   tankId,
   availableTanks,
   maxQuantity,
   embedded = false,
+  onNotesFocus,
   onSave,
 }: MovementFormProps) {
   const theme = useTheme();
@@ -178,6 +188,7 @@ export default function MovementForm({
             destinationTankId: destId,
             quantity,
             movementDate,
+            notes: notes.trim() || undefined,
           });
         } finally {
           setIsSaving(false);
@@ -499,25 +510,29 @@ export default function MovementForm({
         )}
       </View>
 
-      {formType === "daily" && movementType !== MovementType.TRANSFER && (
+      {formType === "daily" && (
         <View className="mb-4">
           <Text className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-textSecondary dark:text-textSecondary-dark">
             {movementType === MovementType.MORTALITY
               ? "Causa / Observación"
-              : "Detalle de venta"}
+              : movementType === MovementType.SALE
+                ? "Detalle de venta"
+                : "Motivo del traslado (opcional)"}
           </Text>
 
           <View className="mb-2 flex-row flex-wrap gap-1.5">
             {(movementType === MovementType.MORTALITY
               ? MORTALITY_SUGGESTIONS
-              : SALE_SUGGESTIONS
+              : movementType === MovementType.SALE
+                ? SALE_SUGGESTIONS
+                : TRANSFER_SUGGESTIONS
             ).map((sug) => {
               const isSelected = notes === sug;
               return (
                 <TouchableOpacity
                   key={sug}
                   activeOpacity={0.75}
-                  onPress={() => setNotes(sug)}
+                  onPress={() => setNotes(isSelected ? "" : sug)}
                   className={`rounded-lg border px-2.5 py-1 ${
                     isSelected
                       ? "border-primary bg-primary/10 dark:border-primary-dark dark:bg-primary-dark/15"
@@ -543,10 +558,13 @@ export default function MovementForm({
             style={{ textAlignVertical: "top" }}
             value={notes}
             onChangeText={setNotes}
+            onFocus={onNotesFocus}
             placeholder={
               movementType === MovementType.MORTALITY
                 ? "Causa u observación..."
-                : "Notas del comprador o lote..."
+                : movementType === MovementType.SALE
+                  ? "Notas del comprador o lote..."
+                  : "Ej. Desdoble, refuerzo o limpieza..."
             }
             multiline
           />

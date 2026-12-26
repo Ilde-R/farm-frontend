@@ -11,6 +11,8 @@ export interface Batch {
     currentQuantity: number;
     harvestedDate?: string | null;
     batchesStatus: BatchStatus | string;
+    survivalRate?: number;
+    totalMortality?: number;
     createdAt: string;
     tank: {
         id: string;
@@ -29,4 +31,60 @@ export interface CreateBatchPayload {
     tankId: string;
     initialQuantity: number;
     stockingDate: string;
+}
+
+export type BatchTimelineEventType =
+    | 'stocking'
+    | 'transfer_in'
+    | 'transfer_out'
+    | 'sale'
+    | 'mortality'
+    | 'harvest';
+
+export type BatchTimelineDirection = 'in' | 'out' | 'neutral';
+
+export interface BatchReportBatchInfo {
+    id: string;
+    tankId: string;
+    tankNumber: number;
+    batchesStatus: BatchStatus | string;
+    stockingDate: string;
+    harvestedDate: string | null;
+    daysInCulture: number;
+    initialQuantity: number;
+    currentQuantity: number;
+}
+
+export interface BatchReportSummary {
+    totalAccountedIn: number;
+    totalSold: number;
+    totalMortality: number;
+    totalTransferredOut: number;
+    totalTransferredIn: number;
+    survivalRate: number;
+    mortalityRate: number;
+    saleRate: number;
+    movementsCount: number;
+}
+
+export interface BatchTimelineEvent {
+    id: string;
+    type: BatchTimelineEventType;
+    direction: BatchTimelineDirection;
+    date: string;
+    quantity: number;
+    runningBalance: number;
+    sourceTankNumber: number | null;
+    destinationTankNumber: number | null;
+    notes: string | null;
+}
+
+export interface BatchReport {
+    batch: BatchReportBatchInfo;
+    summary: BatchReportSummary;
+    timeline: BatchTimelineEvent[];
+}
+
+export interface GetBatchReportResponse {
+    data: BatchReport;
 }

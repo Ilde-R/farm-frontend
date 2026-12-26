@@ -1,3 +1,4 @@
+import { useKeyboardHeight } from "@/core/hooks/use-keyboard-height";
 import { useTheme } from "@/core/theme/use-theme";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
@@ -36,6 +37,7 @@ export default function ScreenLayout({
 }: ScreenLayoutProps) {
   const theme = useTheme();
   const router = useRouter();
+  const keyboardHeight = useKeyboardHeight();
 
   const Header = title ? (
     <View className="mb-4 flex-row items-center justify-between">
@@ -67,7 +69,9 @@ export default function ScreenLayout({
     <ScrollView
       style={style}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: 92 }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={{ paddingBottom: 92 + keyboardHeight }}
       refreshControl={
         onRefresh ? (
           <RefreshControl

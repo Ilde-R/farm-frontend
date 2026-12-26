@@ -1,5 +1,7 @@
 import { getErrorMessage } from "@/core/utils/errors";
 import { useSession } from "@/features/auth/contexts/AuthContext";
+import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
+import { subscriptionKeys } from "@/features/subscriptions/hooks/use-subscription";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import {
@@ -15,15 +17,29 @@ export const tankKeys = {
   list: () => [...tankKeys.all, "list"] as const,
 };
 
+async function fetchAllTanks(): Promise<Tank[]> {
+  const pageSize = 100;
+  const firstPage = await getTanksService({ page: 1, limit: pageSize });
+  const total = firstPage.data.total ?? firstPage.data.items.length;
+  const pageCount = Math.ceil(total / pageSize);
+  const remainingPages = await Promise.all(
+    Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+      getTanksService({ page: index + 2, limit: pageSize }),
+    ),
+  );
+
+  return [
+    ...(firstPage.data.items ?? []),
+    ...remainingPages.flatMap((response) => response.data.items ?? []),
+  ];
+}
+
 export function useTanks() {
   const { token } = useSession();
 
   const query = useQuery({
     queryKey: tankKeys.list(),
-    queryFn: async () => {
-      const response = await getTanksService();
-      return response.data.items ?? [];
-    },
+    queryFn: fetchAllTanks,
     enabled: !!token,
   });
 
@@ -58,6 +74,8 @@ export function useCreateTank() {
       queryClient.setQueryData<Tank[]>(tankKeys.list(), (previous) =>
         previous ? [...previous, normalizedTank] : [normalizedTank],
       );
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
     },
   });
 }
@@ -88,6 +106,7 @@ export function useUpdateTank() {
             : tank,
         ),
       );
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },
   });
 }
@@ -101,6 +120,8 @@ export function useDeleteTank() {
       queryClient.setQueryData<Tank[]>(tankKeys.list(), (previous) =>
         previous?.filter((tank) => tank.id !== tankId),
       );
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: subscriptionKeys.all });
     },
   });
 }

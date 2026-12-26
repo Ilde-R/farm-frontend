@@ -1,8 +1,15 @@
+export interface SubscriptionBlockedPayload {
+  code?: string;
+  message?: string;
+}
+
 type SessionExpiredListener = () => void;
 type TokenRefreshedListener = (token: string) => void;
+type SubscriptionBlockedListener = (payload: SubscriptionBlockedPayload) => void;
 
 const expiredListeners = new Set<SessionExpiredListener>();
 const refreshedListeners = new Set<TokenRefreshedListener>();
+const subscriptionBlockedListeners = new Set<SubscriptionBlockedListener>();
 
 /**
  * Suscribe un callback que se ejecuta cuando la sesión deja de ser válida
@@ -41,6 +48,31 @@ export function emitTokenRefreshed(token: string): void {
   refreshedListeners.forEach((listener) => {
     try {
       listener(token);
+    } catch {
+      // Un listener no debe impedir que se notifique a los demás.
+    }
+  });
+}
+
+/**
+ * Suscribe un callback que se ejecuta cuando el backend responde HTTP 402
+ * (plan vencido, suspendido o cuenta sin suscripción activa).
+ */
+export function onSubscriptionBlocked(
+  listener: SubscriptionBlockedListener,
+): () => void {
+  subscriptionBlockedListeners.add(listener);
+  return () => {
+    subscriptionBlockedListeners.delete(listener);
+  };
+}
+
+export function emitSubscriptionBlocked(
+  payload: SubscriptionBlockedPayload,
+): void {
+  subscriptionBlockedListeners.forEach((listener) => {
+    try {
+      listener(payload);
     } catch {
       // Un listener no debe impedir que se notifique a los demás.
     }
